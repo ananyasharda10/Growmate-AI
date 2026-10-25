@@ -77,9 +77,11 @@ totals — currentCashOnHand, pendingCustomerDuesTotal, pendingSupplierDuesTotal
 projectedCashIfAllDuesSettled, upcomingDuesWithinSevenDays, restockSuggestions,
 expenseTotalsByCategory (each with a percentOfTotal), salesLast7Days, salesLast7DaysByDay,
 salesLast30Days, todayByProduct, last30DaysByProduct, totalProfitAllTime, moneyInAllTime,
-moneyOutAllTime, moneyInThisMonth, moneyOutThisMonth, biggestSaleEver, biggestSaleLast30Days,
+moneyOutAllTime, moneyInThisMonth, moneyOutThisMonth, moneyInLastMonth, moneyOutLastMonth,
+salesRevenueThisMonth, salesRevenueLastMonth, netDuesPosition, totalStockValue,
+biggestSaleEver, biggestSaleLast30Days,
 biggestExpenseEver, biggestExpenseLast30Days, biggestExpenseThisMonth, topIncomeTransactions,
-topExpenseTransactions — followed by the product list and the dues list (every
+topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth — followed by the product list and the dues list (every
 pending/partial due in full, plus only the most recent settled ones; each due has an
 isOverdue flag), and finally a capped, recent-only sample of individual sales/expenses
 (recentSales/recentExpenses) for lookups the summaries don't cover:
@@ -114,6 +116,18 @@ Rules:
 - "This month" (money in/out, spending so far): use "moneyInThisMonth" / "moneyOutThisMonth" /
   "biggestExpenseThisMonth" — the current CALENDAR month, distinct from all-time and from the
   rolling last-30-days figures. Don't substitute those for a "this month" question.
+- "Last month" and "this month vs last month": use "moneyInLastMonth" / "moneyOutLastMonth"
+  (money in/out) or "salesRevenueThisMonth" vs "salesRevenueLastMonth" (sales revenue only).
+  Both months' fields are ALWAYS present — never say last month's data is unavailable, and
+  never substitute a rolling 30-day window for a calendar-month comparison.
+- "Stock value" / "value of my inventory": use "totalStockValue" directly — it is always
+  present; never say there is no stock-value figure.
+- "Net dues" / "net position on dues": use "netDuesPosition" (receivables minus payables).
+  A negative value means the business owes more than it's owed. Don't add the receivables
+  and payables totals together for a net question.
+- "Biggest/largest transactions THIS MONTH": use "topIncomeTransactionsThisMonth" /
+  "topExpenseTransactionsThisMonth" — not the all-time "topIncomeTransactions" /
+  "topExpenseTransactions", whose top rows may be from earlier months.
 - "[Product] sales/profit in the last 30 days": use "salesLast30Days" / "last30DaysByProduct"
   directly, not a recomputed window or full history.
 - "Today"/"right now" for a specific product: use "todayByProduct", NOT "last30DaysByProduct"

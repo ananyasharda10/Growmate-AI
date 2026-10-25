@@ -158,6 +158,19 @@ export function buildAdvisorContext(ctx: AskContext): string {
   const currentCashOnHand = cashOnHand(ctx.openingCashBalance, ctx.sales, ctx.expenses, ctx.dues);
   const projectedCashIfAllDuesSettled = currentCashOnHand + pendingCustomerDuesTotal - pendingSupplierDuesTotal;
 
+  // Total stock value, computed exactly the way the Dashboard's stock-value card does
+  // (sum of cost x stock over active products). This total was previously NOT in the
+  // context at all — only per-product cost/stock rows — and the advisor repeatedly
+  // denied having a stock-value figure while the Dashboard displayed one.
+  const totalStockValue = ctx.products
+    .filter((p) => !p.archived)
+    .reduce((sum, p) => sum + p.stock * p.cost, 0);
+
+  // Net dues position as its own field: receivables minus payables. Without it, the
+  // advisor kept summing the two totals together (or reporting the projected cash
+  // figure) when asked for the net position.
+  const netDuesPosition = pendingCustomerDuesTotal - pendingSupplierDuesTotal;
+
   // Same restock math the Dashboard and Advisor's own "Restock priority" card use — handed
   // over pre-computed so "what/how much should I restock" answers use the app's real
   // quantity logic (reorder-level and sales-rate based, cash-constrained) instead of the
@@ -303,6 +316,36 @@ export function buildAdvisorContext(ctx: AskContext): string {
       .filter((p) => inThisMonth(dateOnly(p.date)))
       .reduce((s, p) => s + p.amount, 0);
 
+  // Last calendar month, same formulas — "this month vs last month" is one of the most
+  // common owner questions, and the context previously contained NO last-month fields
+  // at all, so the advisor either refused (claiming last month's data did not exist)
+  // or invented a figure. Sales revenue is sales-only (all payment methods, mirroring
+  // the Analytics revenue total), distinct from moneyIn which also counts due payments
+  // received — the two were also being conflated in month answers.
+  const lastMonthDate = new Date(today + "T00:00:00");
+  lastMonthDate.setDate(1);
+  lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
+  const lastMonthPrefix = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}`;
+  const inLastMonth = (dateISO: string) => dateISO.slice(0, 7) === lastMonthPrefix;
+  const salesLastMonth = ctx.sales.filter((s) => inLastMonth(localDateOf(s.date)));
+  const expensesLastMonth = ctx.expenses.filter((e) => inLastMonth(localDateOf(e.date)));
+  const moneyInLastMonth =
+    cashReceivedFromSales(salesLastMonth) +
+    ctx.dues
+      .filter((d) => d.type === "customer")
+      .flatMap((d) => d.payments)
+      .filter((p) => inLastMonth(dateOnly(p.date)))
+      .reduce((sum, p) => sum + p.amount, 0);
+  const moneyOutLastMonth =
+    cashPaidForExpenses(expensesLastMonth) +
+    ctx.dues
+      .filter((d) => d.type === "supplier")
+      .flatMap((d) => d.payments)
+      .filter((p) => inLastMonth(dateOnly(p.date)))
+      .reduce((sum, p) => sum + p.amount, 0);
+  const salesRevenueThisMonth = salesThisMonth.reduce((sum, s) => sum + s.total, 0);
+  const salesRevenueLastMonth = salesLastMonth.reduce((sum, s) => sum + s.total, 0);
+
   // Same reasoning for "top N income/expense transactions" — recentSales/recentExpenses are
   // capped and only the most RECENT, not necessarily the LARGEST, so scanning them for a
   // "biggest transactions" question can miss the real top rows entirely once there's more
@@ -327,6 +370,27 @@ export function buildAdvisorContext(ctx: AskContext): string {
       .flatMap((d) => d.payments.map((p) => ({ source: d.name, amount: p.amount, date: dateOnly(p.date) }))),
   ]);
 
+  // Month-scoped counterparts: the all-time lists above were being presented as
+  // "this month's largest transactions", which pulled last month's biggest due
+  // payment into this month's answer. These are the same two row kinds, filtered
+  // to the current calendar month.
+  const topIncomeTransactionsThisMonth = topTransactions(
+    [
+      ...ctx.sales.filter((s) => s.paymentMethod !== "credit").map((s) => ({ source: s.productName, amount: s.total, date: localDateOf(s.date) })),
+      ...ctx.dues
+        .filter((d) => d.type === "customer")
+        .flatMap((d) => d.payments.map((p) => ({ source: d.name, amount: p.amount, date: dateOnly(p.date) }))),
+    ].filter((e) => inThisMonth(e.date))
+  );
+  const topExpenseTransactionsThisMonth = topTransactions(
+    [
+      ...ctx.expenses.filter((e) => e.paymentMethod !== "credit").map((e) => ({ source: e.category, amount: e.amount, date: localDateOf(e.date) })),
+      ...ctx.dues
+        .filter((d) => d.type === "supplier")
+        .flatMap((d) => d.payments.map((p) => ({ source: d.name, amount: p.amount, date: dateOnly(p.date) }))),
+    ].filter((e) => inThisMonth(e.date))
+  );
+
   // Mirrors biggestSale above, but for expenses — the same "biggest single X" question asked
   // about Money Out instead of Money In hit the identical gap (no precomputed field, only a
   // capped/recency-ordered recentExpenses list), and produced the same denial in testing.
@@ -336,12 +400,18 @@ export function buildAdvisorContext(ctx: AskContext): string {
       null
     );
   }
-  const biggestExpenseEver = biggestExpense(ctx.expenses);
-  const biggestExpenseLast30Days = biggestExpense(ctx.expenses.filter((e) => withinLastDays(localDateOf(e.date), 30, today)));
+  // Biggest-expense fields are computed on the same cash basis as every money-out
+  // total in this context (credit purchases excluded — they are IOUs tracked as
+  // supplier dues, visible in pendingSupplierDuesTotal and the dues list). Including
+  // them here made the advisor name a credit purchase as the month's biggest expense
+  // inside a spend total that excluded it — a flat self-contradiction.
+  const cashExpenses = ctx.expenses.filter((e) => e.paymentMethod !== "credit");
+  const biggestExpenseEver = biggestExpense(cashExpenses);
+  const biggestExpenseLast30Days = biggestExpense(cashExpenses.filter((e) => withinLastDays(localDateOf(e.date), 30, today)));
   // Calendar-month counterpart to the two above — a "biggest expense this month" question
   // was otherwise getting silently answered from biggestExpenseLast30Days (a different,
   // rolling window), mislabeling the result as "this month" when it wasn't.
-  const biggestExpenseThisMonth = biggestExpense(expensesThisMonth);
+  const biggestExpenseThisMonth = biggestExpense(expensesThisMonth.filter((e) => e.paymentMethod !== "credit"));
 
   function biggestSale(sales: Sale[]) {
     return sales.reduce<{ product: string; quantity: number; unitPrice: number; total: number; date: string } | null>(
@@ -406,6 +476,8 @@ export function buildAdvisorContext(ctx: AskContext): string {
     pendingCustomerDuesTotal,
     pendingSupplierDuesTotal,
     projectedCashIfAllDuesSettled,
+    netDuesPosition,
+    totalStockValue,
     upcomingDuesWithinSevenDays: upcomingDues,
     restockSuggestions,
     expenseTotalsByCategory,
@@ -419,6 +491,10 @@ export function buildAdvisorContext(ctx: AskContext): string {
     moneyOutAllTime,
     moneyInThisMonth,
     moneyOutThisMonth,
+    moneyInLastMonth,
+    moneyOutLastMonth,
+    salesRevenueThisMonth,
+    salesRevenueLastMonth,
     biggestSaleEver,
     biggestSaleLast30Days,
     biggestExpenseEver,
@@ -426,6 +502,8 @@ export function buildAdvisorContext(ctx: AskContext): string {
     biggestExpenseThisMonth,
     topIncomeTransactions,
     topExpenseTransactions,
+    topIncomeTransactionsThisMonth,
+    topExpenseTransactionsThisMonth,
     knownCustomerNames,
     knownSupplierNames,
     knownProductNames,
