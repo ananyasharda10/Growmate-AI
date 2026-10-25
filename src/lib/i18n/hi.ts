@@ -267,6 +267,7 @@ const hi: Translations = {
     linkProductLabel: "उत्पाद (वैकल्पिक)",
     linkProductNone: "किसी उत्पाद से लिंक नहीं",
     linkProductNote: "यह मात्रा उस उत्पाद के स्टॉक में अपने आप जुड़ जाएगी।",
+    creditExclusionNote: "Credit लिखी बिक्री और खरीद ऊपर के Money In / Money Out में नहीं गिनी जातीं — वे भुगतान होने तक Dues पेज पर रहती हैं।",
     quantityReceivedLabel: "मिली हुई मात्रा",
     invalidQuantity: "मात्रा शून्य से अधिक होनी चाहिए।",
     invalidAmount: "राशि शून्य से अधिक होनी चाहिए।",

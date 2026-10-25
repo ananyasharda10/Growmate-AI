@@ -222,6 +222,14 @@ export function MoneyInOut() {
         <StatBlock icon={<Wallet size={18} />} label={t("money.cashOnHand")} value={formatMoney(cash, currency)} tone="brand" sub={t("money.allTimeLabel")} />
       </div>
 
+      {/* Credit rows appear in the transaction list below but are excluded from these
+          totals (they're IOUs, tracked as dues until paid). Without this note, a user
+          summing the visible rows gets a different figure than the totals above and
+          has no way to tell why. */}
+      {(sales.some((s) => s.paymentMethod === "credit") || expenses.some((e) => e.paymentMethod === "credit")) && (
+        <p className="-mt-2 mb-6 text-xs text-gray-400">{t("money.creditExclusionNote")}</p>
+      )}
+
       <div className="mb-4 grid grid-cols-2 rounded-lg bg-gray-100 p-1">
         <button
           onClick={() => setTab("sale")}

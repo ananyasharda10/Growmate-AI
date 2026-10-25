@@ -265,6 +265,7 @@ const en = {
     linkProductLabel: "Product (optional)",
     linkProductNone: "Not linked to a product",
     linkProductNote: "This quantity will be added to that product's stock automatically.",
+    creditExclusionNote: "Sales and purchases marked Credit aren't counted in Money In / Money Out above — they sit on the Dues page until they're paid.",
     quantityReceivedLabel: "Quantity received",
     invalidQuantity: "Quantity must be greater than zero.",
     invalidAmount: "Amount must be greater than zero.",
