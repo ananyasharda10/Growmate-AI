@@ -46,17 +46,21 @@ export default function App() {
     return useStore.persist.onFinishHydration(() => setLanguageReady(true));
   }, [languageReady]);
 
-  // A full page reload (not an in-app navigation) always starts from an empty in-memory
-  // store — including demo mode, which never had a real Supabase session to restore. Only
-  // `isDemo` and `settings` survive (persisted). Regenerating the same deterministic demo
-  // transaction history here means a direct load/refresh of an inner page keeps a demo
-  // session going instead of silently dropping back to /auth — passing preserveSettings=true
-  // keeps whatever currency/business-name/etc. the user had set, rather than resetting them
-  // back to the fresh seed (a real failure seen in testing: a currency conversion and a
-  // business-name edit both silently reverted on a direct page load).
+  // A full page reload (not in-app navigation) starts from an empty in-memory store —
+  // including demo mode, which never had a real Supabase session to restore. Demo data
+  // itself is persisted (see the persist config in useStore.ts), so by the time this
+  // effect runs the store already holds the session exactly as it was left, and nothing
+  // needs to happen. The regenerate below is only a fallback for a demo session whose
+  // persisted data is missing entirely (e.g. storage written by an older app version,
+  // which saved no data slices): re-seeding keeps that session going instead of silently
+  // dropping back to /auth. preserveSettings=true keeps whatever
+  // currency/business-name/etc. the user had set.
   useEffect(() => {
     if (!languageReady || session) return;
-    if (useStore.getState().isDemo) loadDemoData(true);
+    const state = useStore.getState();
+    if (state.isDemo && state.products.length === 0 && state.sales.length === 0) {
+      loadDemoData(true);
+    }
   }, [languageReady, session, loadDemoData]);
 
   useEffect(() => {

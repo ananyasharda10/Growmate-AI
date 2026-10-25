@@ -891,21 +891,41 @@ export const useStore = create<StoreState>()(
     },
     {
       name: "growmate-language",
-      // isDemo is persisted (unlike the rest of demo state) purely so a full page reload can
-      // tell "was in a demo session" apart from "never signed in" and regenerate the same
-      // demo dataset (see App.tsx) instead of bouncing the user to /auth — demo data is
-      // deterministic (a fixed seed), so regenerating it reproduces exactly what was there.
-      // settings is also persisted so a currency conversion or a business-name/opening-cash
-      // edit made during a demo session survives a full page reload instead of being wiped
-      // back to the fresh seed's defaults — a real failure seen in testing (a converted
-      // currency and an edited business name both silently reverted on direct navigation).
-      // For a signed-in session this is harmless: the authoritative settings load from
-      // Supabase on session restore and overwrite whatever was persisted here.
+      // isDemo and settings are persisted so a full page reload can tell "was in a demo
+      // session" apart from "never signed in" (see App.tsx) instead of bouncing the user
+      // to /auth, and so a currency conversion or a business-name/opening-cash edit made
+      // during a demo session survives the reload.
+      // The demo DATA slices are persisted too (demo mode only): previously only the
+      // settings survived, and App.tsx regenerated the seed dataset on every reload —
+      // which silently wiped everything the user had created or archived during the
+      // session, reverted converted amounts back to raw seed figures under the converted
+      // currency symbol, and re-anchored every seed date to the new "today". Persisting
+      // the actual data makes a reload restore the session exactly as it was left; the
+      // seed is only generated on explicit demo entry / reset (loadDemoData callers).
+      // For a signed-in session none of the data slices are persisted here: the
+      // authoritative data loads from Supabase on session restore.
       partialize: (s) => ({
         language: s.language,
         advisorConversation: s.advisorConversation,
         isDemo: s.isDemo,
         settings: s.settings,
+        ...(s.isDemo
+          ? {
+              // The demo session object itself (a constant fake session, no
+              // credentials) so a reload restores it instead of bouncing to
+              // /auth now that the data no longer needs regenerating.
+              session: s.session,
+              // AppLayout gates every page on `hydrated`; in demo mode that
+              // flag was previously set by the reload-time regeneration,
+              // which no longer runs when persisted data exists.
+              hydrated: true,
+              products: s.products,
+              movements: s.movements,
+              sales: s.sales,
+              expenses: s.expenses,
+              dues: s.dues,
+            }
+          : {}),
       }),
     }
   )
