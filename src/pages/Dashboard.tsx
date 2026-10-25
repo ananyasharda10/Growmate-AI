@@ -83,6 +83,9 @@ export function Dashboard() {
 
   // Same formula as Money In/Out's "Money Out" total, so the two never disagree.
   const moneyOutTotal = cashPaidForExpenses(expenses) + duePaymentsTotal(dues, "supplier");
+  // Total spent on inventory purchases (the "Restocks" figure below). This was rendered
+  // as a hardcoded 0 — a placeholder that read as real data on every dashboard.
+  const restockSpendTotal = expenses.filter((e) => e.category === "inventory_purchase").reduce((sum, e) => sum + e.amount, 0);
 
   const profitTracked = sales.reduce((sum, s) => {
     if (!s.productId) return sum;
@@ -289,7 +292,7 @@ export function Dashboard() {
           <h2 className="text-base font-semibold text-gray-900">{t("dashboard.savedTitle", { appName: t("common.appName") })}</h2>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <MiniStat label={t("dashboard.miniRestocks")} value={formatMoney(0, currency)} />
+          <MiniStat label={t("dashboard.miniRestocks")} value={formatMoney(restockSpendTotal, currency)} />
           <MiniStat
             label={t("dashboard.miniProfit")}
             value={formatMoney(profitTracked, currency)}
