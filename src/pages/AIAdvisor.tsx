@@ -198,13 +198,20 @@ export function AIAdvisor() {
           body={
             restock.length === 0
               ? t("advisor.nothingToRestock")
-              : t("advisor.restockPriorityBody", {
-                  name: restock[0].product.name,
-                  stock: restock[0].currentStock,
-                  unit: t(`enums.unit.${restock[0].product.unit}`),
-                  qty: restock[0].affordableQty,
-                  cost: formatMoney(restock[0].cost, settings.currency),
-                })
+              : // Every low-stock product, not just the first — the Dashboard's
+                // Running Low list shows all of them, and a card naming only one
+                // read as "only one product needs restocking".
+                restock
+                  .map((r) =>
+                    t("advisor.restockPriorityBody", {
+                      name: r.product.name,
+                      stock: r.currentStock,
+                      unit: t(`enums.unit.${r.product.unit}`),
+                      qty: r.affordableQty,
+                      cost: formatMoney(r.cost, settings.currency),
+                    })
+                  )
+                  .join(" ")
           }
         />
         <InsightCard
