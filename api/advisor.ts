@@ -38,10 +38,13 @@ const MAX_QUESTION_LENGTH = 500;
 // answer, so a low limit risks the response getting cut off mid-thought for anything that
 // takes a few steps to work out, leaving the visible answer empty — or, for a multi-item
 // list answer (e.g. "how much should I restock" over several products), cut off after the
-// first item or two with a dangling empty bullet. Raised back up slightly from 600 once that
-// truncation showed up in testing on a 3-product list; still well under the 900 this used to
-// be, to help stay under Groq's free-tier per-minute token cap (see below).
-const MAX_TOKENS = 750;
+// first item or two with a dangling empty bullet. This budget is shared with the model's
+// reasoning, so multi-part advisory questions ("give me 3 suggestions") exhausted 750
+// without finishing even ordinary answers; raised to 1200, and a response that still runs
+// out is now returned trimmed at a sentence boundary instead of discarded (see the
+// finish_reason handling below). Prompt size remains the main lever on Groq's free-tier
+// per-minute token cap, not this completion budget.
+const MAX_TOKENS = 1200;
 const REQUEST_TIMEOUT_MS = 20_000;
 
 const FEATURE_GLOSSARY = `
@@ -310,13 +313,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(502).json({ error: "The advisor couldn't process that right now." });
       return;
     }
-    // A real failure seen in testing: a multi-part question ("give 3 suggestions") ran the
-    // model out of its MAX_TOKENS budget mid-sentence, and the cut-off partial text was shown
-    // as if it were the complete answer. finish_reason "length" means the model didn't choose
-    // to stop — it was cut off — so never present that partial text as a final answer; this
-    // reads as a clear "ask again" rather than a shorter, confidently-wrong response.
+    // finish_reason "length" means the model was cut off mid-answer by the token budget.
+    // The original handling discarded the whole answer and returned an error, which in
+    // practice meant ordinary multi-part questions ("give me 3 suggestions") reliably got
+    // NO answer at all — worse for the user than an incomplete one. The partial text is
+    // still never presented as if complete: it is trimmed back to its last complete
+    // sentence and returned with an explicit note that it was cut short. Only when there
+    // is no complete sentence to salvage does this fall back to the error below.
     if (data.choices?.[0]?.finish_reason === "length") {
-      console.error("Groq response truncated by max_tokens:", answer);
+      const cleaned = dedupeRepeatedAnswer(stripMarkdown(answer.trim()));
+      const cut = Math.max(
+        cleaned.lastIndexOf(". "),
+        cleaned.lastIndexOf("! "),
+        cleaned.lastIndexOf("? "),
+        cleaned.lastIndexOf("।")
+      );
+      const trimmed = cut > cleaned.length * 0.4 ? cleaned.slice(0, cut + 1) : "";
+      if (trimmed) {
+        console.error("Groq response truncated by max_tokens; returning trimmed answer");
+        res.status(200).json({ answer: `${trimmed} (That answer was cut short — ask a follow-up if you need the rest.)` });
+        return;
+      }
+      console.error("Groq response truncated by max_tokens with nothing salvageable:", answer);
       res.status(502).json({ error: "That answer was too long to finish — try asking for fewer things at once, or rephrase it more narrowly." });
       return;
     }
