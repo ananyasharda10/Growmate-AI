@@ -84,7 +84,7 @@ moneyOutAllTime, moneyInThisMonth, moneyOutThisMonth, moneyInLastMonth, moneyOut
 salesRevenueThisMonth, salesRevenueLastMonth, netDuesPosition, totalStockValue,
 biggestSaleEver, biggestSaleLast30Days,
 biggestExpenseEver, biggestExpenseLast30Days, biggestExpenseThisMonth, topIncomeTransactions,
-topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth,
+topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth, expensesThisMonth,
 profitPerUnitRanking — followed by the product list and the dues list (every
 pending/partial due in full, plus only the most recent settled ones; each due has an
 isOverdue flag), and finally a capped, recent-only sample of individual sales/expenses
@@ -131,7 +131,15 @@ Rules:
   and payables totals together for a net question.
 - "Biggest/largest transactions THIS MONTH": use "topIncomeTransactionsThisMonth" /
   "topExpenseTransactionsThisMonth" — not the all-time "topIncomeTransactions" /
-  "topExpenseTransactions", whose top rows may be from earlier months.
+  "topExpenseTransactions", whose top rows may be from earlier months (e.g. an October due
+  payment larger than this month's whole total). Check your list before answering: every
+  listed item's date must fall in the current calendar month, and no single listed item may
+  exceed "moneyInThisMonth" / "moneyOutThisMonth" — an item bigger than the month total is
+  from another month and must not be listed.
+- "List [my] expenses this month" / "every expense this month": list every row in
+  "expensesThisMonth" (amount and category/purpose each) — never "recentExpenses", which
+  mixes months. A row with paymentMethod "credit" is an expense bought on credit, not cash
+  paid: list it as such and never count it toward a cash-spending total.
 - "[Product] sales/profit in the last 30 days": use "salesLast30Days" / "last30DaysByProduct"
   directly, not a recomputed window or full history.
 - "Today"/"right now" for a specific product: use "todayByProduct", NOT "last30DaysByProduct"

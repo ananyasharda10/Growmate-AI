@@ -533,6 +533,20 @@ export function buildAdvisorContext(ctx: AskContext): string {
     topExpenseTransactions,
     topIncomeTransactionsThisMonth,
     topExpenseTransactionsThisMonth,
+    // Month-scoped expense list — the gap behind FN-150's M1 half ("list my expenses
+    // this month"): the context had month-scoped TOTALS and top-5 lists, but the only
+    // full expense list was recentExpenses, which mixes months (3 October rows sit in
+    // it on the Nov 26 seed), so the model listed October rows as "this month". This
+    // lists every expense row in the current calendar month, credit rows included
+    // (flagged by paymentMethod — a credit row is an expense bought on credit, not
+    // cash paid, and must never be counted toward a cash-spending total).
+    expensesThisMonth: expensesThisMonth.map((e) => ({
+      category: e.category,
+      amount: e.amount,
+      paymentMethod: e.paymentMethod,
+      date: localDateOf(e.date),
+      supplierName: e.supplierName ?? null,
+    })),
     knownCustomerNames,
     knownSupplierNames,
     knownProductNames,
