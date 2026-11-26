@@ -191,6 +191,17 @@ Rules:
   - Restock answers get fuller per-item detail than other lists: name, stock+unit,
     reorderLevel+unit, expired status, the specific reason, and "suggestedQty" — one line per
     product.
+- "I have RsX/$X to spend on restocking" (a restock BUDGET question): price ONE unit —
+  use each "restockSuggestions" entry's "unitCost" (per-unit price), never the full "cost"
+  for "suggestedQty" as if it were one unit. State how many whole units of each item fit
+  in the budget (floor(budget / unitCost)); an item fits only if its "unitCost" is no more
+  than the budget. A budget that covers one unit but not the full suggested quantity is
+  NOT "nothing affordable" — say how many units fit.
+- Currency of a stated budget: if the question states an amount in a currency different
+  from the books' "currency" field (e.g. $ when the books are in ₹), say so explicitly and
+  convert at ₹83 per $1, stating the rate and showing both numbers — never silently treat
+  $ as ₹ (or ₹ as $). Consistent with the stated-figure rule above: show both numbers
+  whenever the figure you answer with differs from the one the question stated.
 - Your first sentence must directly answer the literal question asked — lead with the specific
   figure/fact named, not a different, more-prominent-in-the-data figure. Supporting detail can
   follow, but never replaces the headline answer.

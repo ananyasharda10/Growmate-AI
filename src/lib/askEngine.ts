@@ -186,6 +186,11 @@ export function buildAdvisorContext(ctx: AskContext): string {
     reorderLevel: r.product.reorderLevel,
     expired: isExpired(r.product, today),
     suggestedQty: r.affordableQty,
+    // Per-unit price, alongside the full "cost" for "suggestedQty" — a budget question
+    // ("I have Rs36 to spend on restocking") must price ONE unit, not the whole
+    // suggested quantity (e.g. Cooking Oil is Rs20/unit; the Rs80 "cost" above is
+    // 4 litres, not one).
+    unitCost: r.product.cost,
     cost: r.cost,
     cashConstrained: r.constrained,
   }));
