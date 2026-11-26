@@ -483,13 +483,14 @@ export const useStore = create<StoreState>()(
     },
 
     deleteProduct: (productId) => {
-      // The "created" movement is logged for every product unconditionally (so its history
-      // always shows when it was added), so it must not count as "real" usage history here —
-      // otherwise every product, even one deleted seconds after creation with no sales or
-      // stock activity, would always be archived instead of actually deleted.
+      // Every product has a "created" movement — addProduct logs one unconditionally, so a
+      // product with any movement at all has stock history, including one deleted seconds
+      // after creation. The delete confirmation promises exactly that ("If it already has
+      // sales or stock history, it will be archived instead"), so the "created" movement
+      // counts: only a product with literally no movements may be hard-deleted.
       const hasHistory =
         get().sales.some((sale) => sale.productId === productId) ||
-        get().movements.some((m) => m.productId === productId && m.type !== "created");
+        get().movements.some((m) => m.productId === productId);
       if (hasHistory) {
         get().archiveProduct(productId);
         return { ok: true, archived: true };
