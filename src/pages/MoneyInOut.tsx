@@ -653,9 +653,14 @@ function EditSaleForm({
         <Label>{t("dues.noteLabel")}</Label>
         <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <p className="text-sm text-gray-500">
-        {t("money.newTotalLabel", { amount: formatMoney(quantity * unitPrice, currency) })}
-      </p>
+      {/* A negative quantity is rejected on save, so the live preview must not show a
+          negative total for it — same guard as the record-sale preview (P-208).
+          Quantity 0 still shows ₹0.00 as before. */}
+      {quantity >= 0 && (
+        <p className="text-sm text-gray-500">
+          {t("money.newTotalLabel", { amount: formatMoney(quantity * unitPrice, currency) })}
+        </p>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
         <Button variant="outline" fullWidth onClick={onCancel}>
