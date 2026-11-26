@@ -286,7 +286,9 @@ export function MoneyInOut() {
                 <Label>{t("money.noteOptionalLabel")}</Label>
                 <Input maxLength={NOTE_MAX_LENGTH} value={saleNote} onChange={(e) => setSaleNote(e.target.value)} />
               </div>
-              {selectedProduct && (
+              {/* A negative quantity is rejected on submit, so the live preview must not
+                  show a negative total for it. Quantity 0 still shows ₹0.00 as before. */}
+              {selectedProduct && saleQty >= 0 && (
                 <p className="text-sm text-gray-500">
                   {t("money.totalLabel", { amount: formatMoney(selectedProduct.sell * saleQty, currency) })}
                 </p>
