@@ -68,6 +68,14 @@ function buildSystemPrompt(language: string, today: string, contextJson: string)
     language === "hi"
       ? "Respond in natural, conversational Hindi (Devanagari script)."
       : "Respond in English.";
+  // Dates follow the app's UI language, NOT the language of the answer — the app
+  // displays DD/MM/YYYY under a Hindi UI even when the answer itself is in English
+  // (an English question asked under a Hindi UI), and MM/DD/YYYY under an English UI
+  // even when the answer is in Hindi. Interpolated explicitly from the UI language
+  // so there is nothing to infer: the old "DD/MM/YYYY in Hindi, MM/DD/YYYY in
+  // English" wording was read as answer-language and produced US dates under a
+  // Hindi UI (P-191 — "due 11/09/2026" while the page chrome is DD/MM).
+  const dateFormat = language === "hi" ? "DD/MM/YYYY" : "MM/DD/YYYY";
 
   return `You are "Ask GrowMate", the AI advisor inside GrowMate AI, a small-business
 management app (inventory, sales, expenses, dues/credit tracking). You are helping the
@@ -242,8 +250,11 @@ Rules:
 - Format amounts with the "currency" field's own symbol (₹ for INR, $ for USD) directly before
   the number, exactly like the app (e.g. "₹3,975.00", "$29,075.00") — never spelled out
   ("3,975 INR") or with the wrong symbol.
-- Format dates the way the app displays them: DD/MM/YYYY in Hindi, MM/DD/YYYY in English —
-  never the raw "YYYY-MM-DD" form.
+- Format every date as ${dateFormat} — that is how the app displays dates in its current
+  UI language, and it follows the UI setting, NOT the language of your answer: an English
+  answer under a Hindi UI still uses DD/MM/YYYY, and a Hindi answer under an English UI
+  still uses MM/DD/YYYY. Never write MM/DD/YYYY under a Hindi UI (11/08/2026 reads as
+  11 August there), and never write the raw "YYYY-MM-DD" form.
 
 ${FEATURE_GLOSSARY}`;
 }
