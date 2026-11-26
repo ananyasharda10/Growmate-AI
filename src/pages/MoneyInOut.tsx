@@ -196,7 +196,7 @@ export function MoneyInOut() {
         return [
           tx.payment.date,
           "duePayment",
-          tx.due.type === "customer" ? `From ${tx.due.name}` : `To ${tx.due.name}`,
+          t(tx.due.type === "customer" ? "money.duePaymentFromLabel" : "money.duePaymentToLabel", { name: tx.due.name }),
           tx.due.type === "customer" ? tx.payment.amount : -tx.payment.amount,
           "",
         ];
