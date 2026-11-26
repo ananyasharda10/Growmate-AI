@@ -617,7 +617,12 @@ export function Inventory() {
         <ul className="divide-y divide-gray-100">
           {movements
             .filter((m) => m.productId === historyTarget?.id)
-            .sort((a, b) => (a.date < b.date ? 1 : -1))
+            // Chronological (oldest first), like a ledger: the newest-first sort
+            // listed sales dated before the "Product added" row after it (e.g.
+            // Soap Bars sales 10/21 and 10/13 after "Product added" 10/23),
+            // which reads as out of order. Compare parsed instants, not raw
+            // strings, so date-only and timestamp forms sort the same way.
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
             .map((m) => (
               <li key={m.id} className="flex items-center justify-between py-2.5 text-sm">
                 <div>
