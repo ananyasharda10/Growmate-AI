@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useStore } from "../store/useStore";
 import { useT } from "../lib/i18n/useT";
@@ -22,6 +22,29 @@ export function Analytics() {
   const expenses = useStore((s) => s.expenses);
   const dues = useStore((s) => s.dues);
   const currency = useStore((s) => s.settings.currency);
+
+  // P-204: the store lives in this tab's memory while the persisted snapshot in
+  // localStorage is shared — a transaction recorded in another tab leaves this
+  // tab's month chart showing pre-transaction figures, and in-app navigation
+  // alone does not re-read the snapshot (only a full reload did). Rehydrate
+  // when this page is shown and whenever another tab writes the store, so the
+  // chart never shows a pre-transaction figure after a same-session mutation.
+  // "growmate-language" is the persist key set in src/store/useStore.ts.
+  useEffect(() => {
+    void useStore.persist.rehydrate();
+    const onVisible = () => {
+      if (!document.hidden) void useStore.persist.rehydrate();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "growmate-language" && e.newValue !== e.oldValue) void useStore.persist.rehydrate();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   const weekData = useMemo(
     () => buildWeekSalesData(sales, todayISO(), language === "hi" ? "hi-IN" : "en-US"),
