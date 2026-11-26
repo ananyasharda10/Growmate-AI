@@ -10,11 +10,21 @@ import { formatMoney } from "../lib/currency";
 import { formatDate } from "../lib/dateFormat";
 import { cashOnHand, cashPaidForExpenses, cashReceivedFromSales, duePaymentsTotal } from "../lib/calculations";
 import { PAYMENT_METHODS, EXPENSE_CATEGORY_VALUES, type Currency, type Due, type DuePayment, type Expense, type ExpenseCategory, type PaymentMethod, type Sale } from "../types";
-import { localDateOf, nowISO, todayISO } from "../lib/id";
+import { addDays, localDateOf, nowISO, todayISO } from "../lib/id";
 import { downloadCsvFile } from "../lib/exportCsv";
 
 const MAX_AMOUNT = 10_000_000;
 const NOTE_MAX_LENGTH = 200;
+
+// Minimal preset ranges for the Money date filter (P-168), in the same
+// toggle-button style as the Inventory archived-products toggle.
+const DATE_RANGE_OPTIONS = [
+  { value: "all", labelKey: "money.dateFilterAll" },
+  { value: "today", labelKey: "money.dateFilterToday" },
+  { value: "last7", labelKey: "money.dateFilterLast7Days" },
+  { value: "thisMonth", labelKey: "money.dateFilterThisMonth" },
+] as const;
+type DateRange = (typeof DATE_RANGE_OPTIONS)[number]["value"];
 
 export function MoneyInOut() {
   const { t, language } = useT();
@@ -184,6 +194,7 @@ export function MoneyInOut() {
 
   const [showAllTransactions, setShowAllTransactions] = useState(false);
   const [search, setSearch] = useState("");
+  const [dateRange, setDateRange] = useState<DateRange>("all");
   const RECENT_TRANSACTIONS_PREVIEW = 25;
   // The text a row is searchable by: the description it shows — product name
   // (or "Cash sale"), expense category, or who the due payment is from/to —
@@ -192,7 +203,18 @@ export function MoneyInOut() {
   // from `t`, a fresh closure every render, so a useMemo here would either
   // re-run every render anyway or trip the exhaustive-deps rule.
   const searchQuery = search.trim().toLowerCase();
+  const today = todayISO();
+  const last7Start = addDays(today, -6);
+  const thisMonth = today.slice(0, 7);
   const filteredTransactions = allTransactions.filter((tx) => {
+    if (dateRange !== "all") {
+      // Local calendar date: full timestamps via localDateOf, due-payment
+      // dates are already plain local "YYYY-MM-DD".
+      const d = tx.kind === "duePayment" ? tx.date.slice(0, 10) : localDateOf(tx.date);
+      if (dateRange === "today" && d !== today) return false;
+      if (dateRange === "last7" && d < last7Start) return false;
+      if (dateRange === "thisMonth" && d.slice(0, 7) !== thisMonth) return false;
+    }
     if (!searchQuery) return true;
     const text =
       tx.kind === "sale"
@@ -438,6 +460,20 @@ export function MoneyInOut() {
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <Input placeholder={t("money.searchPlaceholder")} className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {DATE_RANGE_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            onClick={() => setDateRange(option.value)}
+            className={`cursor-pointer rounded-lg border px-3.5 py-2.5 text-sm font-medium ${
+              dateRange === option.value ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-200 bg-white text-gray-600"
+            }`}
+          >
+            {t(option.labelKey)}
+          </button>
+        ))}
       </div>
 
       <Card className="p-6">
