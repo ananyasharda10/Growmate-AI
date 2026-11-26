@@ -63,9 +63,14 @@ App feature glossary, for "how does X work" style questions:
   cannot be undone.
 `.trim();
 
-function buildSystemPrompt(language: string, today: string, contextJson: string): string {
+function buildSystemPrompt(uiLanguage: string, answerLanguage: string, today: string, contextJson: string): string {
+  // Answer language follows the QUESTION's language (decided by the caller — see the
+  // Devanagari detection in the handler), not the UI language: a Hindi question asked
+  // under an English UI was answered in English (P-195) because the old prompt let the
+  // UI-driven "Respond in English" instruction override its weaker "same language as
+  // the question" clause.
   const languageInstruction =
-    language === "hi"
+    answerLanguage === "hi"
       ? "Respond in natural, conversational Hindi (Devanagari script)."
       : "Respond in English.";
   // Dates follow the app's UI language, NOT the language of the answer — the app
@@ -75,7 +80,7 @@ function buildSystemPrompt(language: string, today: string, contextJson: string)
   // so there is nothing to infer: the old "DD/MM/YYYY in Hindi, MM/DD/YYYY in
   // English" wording was read as answer-language and produced US dates under a
   // Hindi UI (P-191 — "due 11/09/2026" while the page chrome is DD/MM).
-  const dateFormat = language === "hi" ? "DD/MM/YYYY" : "MM/DD/YYYY";
+  const dateFormat = uiLanguage === "hi" ? "DD/MM/YYYY" : "MM/DD/YYYY";
 
   return `You are "Ask GrowMate", the AI advisor inside GrowMate AI, a small-business
 management app (inventory, sales, expenses, dues/credit tracking). You are helping the
@@ -245,8 +250,10 @@ Rules:
 - Plain text only, no markdown (no **bold**, no # headings, no bullet dashes) — the chat
   renders your response as-is. Use line breaks and "•" for lists if needed.
 - Respond naturally to greetings/thanks without needing the data.
-- Answer in the same language as the question when it clearly differs from the app's current
-  setting — otherwise: ${languageInstruction}
+- Answer in the language the question was asked in — ${languageInstruction} A question
+  written in Hindi (Devanagari script) gets a Hindi answer even when the app's UI is
+  English, and an English question gets an English answer even when the UI is Hindi.
+  Never let the UI setting flip the answer's language.
 - Never mix scripts within one answer: an English answer is entirely English (no stray
   Devanagari), a Hindi answer is entirely Hindi prose (no stray English words with a natural
   Hindi equivalent). Names and numbers/amounts aren't translated either way and don't count.
@@ -290,7 +297,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: "Question is too long." });
     return;
   }
-  const lang = language === "hi" ? "hi" : "en";
+  const uiLang = language === "hi" ? "hi" : "en";
+  // Answer in the question's language, not the UI's — decided here, in both directions,
+  // instead of leaving it to the model: a Hindi (Devanagari) question asked under an
+  // English UI was answered in English (P-195) because the prompt's "Respond in English"
+  // instruction — driven by the UI language — overrode its weaker "same language as the
+  // question" clause, and the mirror case (an English question under a Hindi UI) would
+  // fail the same way if the instruction just followed the UI. Devanagari in the question
+  // means Hindi; Latin letters and no Devanagari mean English; a question with no letters
+  // at all (numbers/punctuation only) falls back to the UI language. Date formatting stays
+  // on the UI language (see buildSystemPrompt) — the two axes are independent: a Hindi
+  // question under an English UI gets a Hindi answer with MM/DD/YYYY dates, an English
+  // question under a Hindi UI gets an English answer with DD/MM/YYYY dates.
+  const answerLang = /[\u0900-\u097F]/.test(question)
+    ? "hi"
+    : /[A-Za-z]/.test(question)
+      ? "en"
+      : uiLang;
   // This used to cap at 20,000 characters — with a realistic transaction history that cut
   // the string off mid-array, well before the precomputed totals near the end ever reached
   // the model at all, so it (correctly, from what it could see) reported having no cash/dues
@@ -319,7 +342,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         max_tokens: MAX_TOKENS,
         temperature: 0.3,
         messages: [
-          { role: "system", content: buildSystemPrompt(lang, todayDate, contextJson) },
+          { role: "system", content: buildSystemPrompt(uiLang, answerLang, todayDate, contextJson) },
           { role: "user", content: question },
         ],
       }),
