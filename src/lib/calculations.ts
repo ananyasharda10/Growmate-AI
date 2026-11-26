@@ -60,10 +60,20 @@ export function isDueOverdue(due: Due, today: string = todayISO()): boolean {
 }
 
 // ---------- Stock velocity ----------
+// The window is anchored to calendar days, not to the wall-clock instant.
+// The old cutoff (now minus 30 days, to the second) let the boundary day's
+// sales fall out of the window as time passed within a day — seed sales are
+// stamped 09:00Z, so the flip happened at 01:00 local — and "Stock lasts"
+// drifted with no change to stock or sales. A stock-in and its reversal
+// straddling that flip could never restore the original figure (Rice:
+// ~52d, +5 kg -> ~61d, reversal -> ~56d instead of ~52d). There is no
+// cached velocity anywhere: stockIn/stockAdjust touch only products and
+// movements, never sales — the drifting cutoff was the whole cause.
+// Calendar days keep the velocity fixed for the whole day; it only moves
+// at midnight, when "last 30 days" legitimately slides by one day.
 export function avgDailySalesQty(productId: string, sales: Sale[], windowDays = 30): number {
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - windowDays);
-  const recent = sales.filter((s) => s.productId === productId && new Date(s.date) >= cutoff);
+  const startDay = addDays(todayISO(), -(windowDays - 1));
+  const recent = sales.filter((s) => s.productId === productId && localDateOf(s.date) >= startDay);
   if (recent.length === 0) return 0;
   const totalQty = recent.reduce((sum, s) => sum + s.quantity, 0);
   return totalQty / windowDays;
