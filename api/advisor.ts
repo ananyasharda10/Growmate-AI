@@ -130,6 +130,12 @@ Rules:
   two totals should match.
 - "Sales/revenue in the last 7 days": use "salesLast7Days" directly, not a date-filter over
   "recentSales" (capped).
+- A question asking for a TOTAL together with a breakdown ("total sales over the last 7 days,
+  day by day", "total profit, broken down by product"): give BOTH — lead with the grand total,
+  then the breakdown. Never give the daily/item figures without the total the question asked
+  for: for the 7-day question, lead with the grand total from "salesLast7Days" ("revenue"),
+  list the 7 daily figures from "salesLast7DaysByDay", and name the best day. The total is the
+  headline; the breakdown supports it, it does not replace it.
 - A SPECIFIC single day in the last week ("yesterday", "sales on [date]", "best/worst day"):
   use "salesLast7DaysByDay" (one entry per calendar day, oldest first, zero-sale days included)
   — never say a day's figure is unavailable; it's always in this field.
