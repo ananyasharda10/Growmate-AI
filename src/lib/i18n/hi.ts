@@ -275,6 +275,10 @@ const hi: Translations = {
     cashSaleLabel: "कैश सेल",
     duePaymentFromLabel: "{{name}} से भुगतान मिला",
     duePaymentToLabel: "{{name}} को भुगतान किया",
+    editDuePaymentTitle: "भुगतान एडिट करें",
+    deleteDuePaymentTitle: "भुगतान डिलीट करें?",
+    deleteDuePaymentMsg: "इससे यह भुगतान हट जाएगा और बकाया राशि अपडेट हो जाएगी।",
+    duePaymentTooHigh: "यह भुगतान {{amount}} से अधिक नहीं हो सकता।",
   },
 
   dues: {

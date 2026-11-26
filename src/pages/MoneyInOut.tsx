@@ -9,7 +9,7 @@ import { Input, Label, NumberInput, Select, Textarea } from "../components/ui/Fi
 import { formatMoney } from "../lib/currency";
 import { formatDate } from "../lib/dateFormat";
 import { cashOnHand, cashPaidForExpenses, cashReceivedFromSales, duePaymentsTotal } from "../lib/calculations";
-import { PAYMENT_METHODS, EXPENSE_CATEGORY_VALUES, type Currency, type Expense, type ExpenseCategory, type PaymentMethod, type Sale } from "../types";
+import { PAYMENT_METHODS, EXPENSE_CATEGORY_VALUES, type Currency, type Due, type DuePayment, type Expense, type ExpenseCategory, type PaymentMethod, type Sale } from "../types";
 import { localDateOf, nowISO, todayISO } from "../lib/id";
 import { downloadCsvFile } from "../lib/exportCsv";
 
@@ -31,6 +31,7 @@ export function MoneyInOut() {
   const recordExpense = useStore((s) => s.recordExpense);
   const updateExpense = useStore((s) => s.updateExpense);
   const deleteExpense = useStore((s) => s.deleteExpense);
+  const updateDue = useStore((s) => s.updateDue);
   const stockIn = useStore((s) => s.stockIn);
 
   const [tab, setTab] = useState<"sale" | "expense">("sale");
@@ -67,6 +68,8 @@ export function MoneyInOut() {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [deleteSaleTarget, setDeleteSaleTarget] = useState<Sale | null>(null);
   const [deleteExpenseTarget, setDeleteExpenseTarget] = useState<Expense | null>(null);
+  const [editingDuePayment, setEditingDuePayment] = useState<{ due: Due; payment: DuePayment } | null>(null);
+  const [deleteDuePaymentTarget, setDeleteDuePaymentTarget] = useState<{ due: Due; payment: DuePayment } | null>(null);
 
   const selectedProduct = products.find((p) => p.id === saleProductId);
 
@@ -441,10 +444,25 @@ export function MoneyInOut() {
                     </p>
                     <p className="text-xs text-gray-400">{formatDate(tx.payment.date, language) || t("common.dash")}</p>
                   </div>
-                  <span className={`font-semibold ${tx.due.type === "customer" ? "text-brand-600" : "text-red-500"}`}>
-                    {tx.due.type === "customer" ? "+" : "-"}
-                    {formatMoney(tx.payment.amount, currency)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className={`font-semibold ${tx.due.type === "customer" ? "text-brand-600" : "text-red-500"}`}>
+                      {tx.due.type === "customer" ? "+" : "-"}
+                      {formatMoney(tx.payment.amount, currency)}
+                    </span>
+                    <RowAction
+                      label={t("common.edit")}
+                      onClick={() => setEditingDuePayment({ due: tx.due, payment: tx.payment })}
+                    >
+                      <Pencil size={14} />
+                    </RowAction>
+                    <RowAction
+                      label={t("common.delete")}
+                      danger
+                      onClick={() => setDeleteDuePaymentTarget({ due: tx.due, payment: tx.payment })}
+                    >
+                      <Trash2 size={14} />
+                    </RowAction>
+                  </div>
                 </li>
               ) : tx.kind === "sale" ? (
                 <li
@@ -565,6 +583,26 @@ export function MoneyInOut() {
         )}
       </Modal>
 
+      {/* Edit due payment modal */}
+      <Modal open={!!editingDuePayment} onClose={() => setEditingDuePayment(null)} title={t("money.editDuePaymentTitle")}>
+        {editingDuePayment && (
+          <EditDuePaymentForm
+            due={editingDuePayment.due}
+            payment={editingDuePayment.payment}
+            currency={currency}
+            onCancel={() => setEditingDuePayment(null)}
+            onSave={(amount, date) => {
+              updateDue(editingDuePayment.due.id, {
+                payments: editingDuePayment.due.payments.map((p) =>
+                  p.id === editingDuePayment.payment.id ? { ...p, amount, date } : p
+                ),
+              });
+              setEditingDuePayment(null);
+            }}
+          />
+        )}
+      </Modal>
+
       <ConfirmDialog
         open={!!deleteSaleTarget}
         title={t("money.deleteSaleTitle")}
@@ -589,6 +627,23 @@ export function MoneyInOut() {
           setDeleteExpenseTarget(null);
         }}
         onCancel={() => setDeleteExpenseTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={!!deleteDuePaymentTarget}
+        title={t("money.deleteDuePaymentTitle")}
+        message={t("money.deleteDuePaymentMsg")}
+        confirmLabel={t("common.delete")}
+        danger
+        onConfirm={() => {
+          if (deleteDuePaymentTarget) {
+            updateDue(deleteDuePaymentTarget.due.id, {
+              payments: deleteDuePaymentTarget.due.payments.filter((p) => p.id !== deleteDuePaymentTarget.payment.id),
+            });
+          }
+          setDeleteDuePaymentTarget(null);
+        }}
+        onCancel={() => setDeleteDuePaymentTarget(null)}
       />
 
       <ConfirmDialog
@@ -743,6 +798,69 @@ function EditExpenseForm({
               return;
             }
             onSave({ amount, category, paymentMethod, note: note || undefined, date: new Date(`${date}T00:00:00`).toISOString() });
+          }}
+        >
+          {t("money.saveChangesBtn")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EditDuePaymentForm({
+  due,
+  payment,
+  currency,
+  onSave,
+  onCancel,
+}: {
+  due: Due;
+  payment: DuePayment;
+  currency: Currency;
+  onSave: (amount: number, date: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useT();
+  const [amount, setAmount] = useState(payment.amount);
+  // Payment dates are stored as plain "YYYY-MM-DD" (see addDuePayment), so the
+  // stored value is already a valid date-input value — no localDateOf(), which
+  // would re-parse a date-only string as UTC midnight and shift it a day.
+  const [date, setDate] = useState(payment.date.slice(0, 10));
+  const [error, setError] = useState("");
+  // The most this payment can be without the due's total paid exceeding what was
+  // originally owed: what is still owed once the due's other payments count.
+  const maxAmount =
+    due.originalAmount - due.payments.filter((p) => p.id !== payment.id).reduce((s, p) => s + p.amount, 0);
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <Label>{t("money.amountLabel")}</Label>
+        <NumberInput value={amount} onChange={setAmount} />
+      </div>
+      <div>
+        <Label>{t("money.expenseDateLabel")}</Label>
+        <Input type="date" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <Button variant="outline" fullWidth onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          fullWidth
+          onClick={() => {
+            if (amount <= 0) {
+              setError(t("money.invalidAmount"));
+              return;
+            }
+            if (amount > maxAmount) {
+              setError(t("money.duePaymentTooHigh", { amount: formatMoney(maxAmount, currency) }));
+              return;
+            }
+            // A cleared date keeps the original payment date rather than saving
+            // an empty date the list and the month chart cannot place.
+            onSave(amount, date || payment.date.slice(0, 10));
           }}
         >
           {t("money.saveChangesBtn")}

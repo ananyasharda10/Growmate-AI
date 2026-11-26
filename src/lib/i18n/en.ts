@@ -273,6 +273,10 @@ const en = {
     cashSaleLabel: "Cash sale",
     duePaymentFromLabel: "Payment received from {{name}}",
     duePaymentToLabel: "Payment made to {{name}}",
+    editDuePaymentTitle: "Edit payment",
+    deleteDuePaymentTitle: "Delete payment?",
+    deleteDuePaymentMsg: "This will remove this payment and update the amount still owed.",
+    duePaymentTooHigh: "This payment cannot be more than {{amount}}.",
   },
 
   dues: {
