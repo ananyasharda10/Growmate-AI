@@ -247,7 +247,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
   // a "today" question can't silently get answered from the 30-day figures instead — a real
   // failure seen in testing, since only the 30-day breakdown existed before.
   const productMap = new Map(ctx.products.map((p) => [p.name, p]));
-  function perProductStats(days: number) {
+  function perProductStats(days: number | "all") {
     const stats = new Map<string, { qty: number; revenue: number; profit: number }>();
     for (const s of ctx.sales) {
       // A Quick Cash Sale has no productId (by design — it's an unitemized total, not tied to
@@ -255,7 +255,9 @@ export function buildAdvisorContext(ctx: AskContext): string {
       // real failure seen in testing: without this check, it was grouped in as if "Cash sale"
       // were a real product, polluting a per-product breakdown with a fake entry.
       if (!s.productId) continue;
-      if (!withinLastDays(localDateOf(s.date), days, today)) continue;
+      // "all" means every sale ever (the all-time breakdown) — no date window at all,
+      // so the entries sum to totalProfitAllTime exactly.
+      if (days !== "all" && !withinLastDays(localDateOf(s.date), days, today)) continue;
       const product = productMap.get(s.productName);
       const unitCost = s.unitCost ?? product?.cost ?? 0;
       const entry = stats.get(s.productName) ?? { qty: 0, revenue: 0, profit: 0 };
@@ -278,6 +280,16 @@ export function buildAdvisorContext(ctx: AskContext): string {
   }
   const todayByProduct = perProductStats(1);
   const last30DaysByProduct = perProductStats(30);
+
+  // All-time counterpart to last30DaysByProduct above — the missing piece behind FF-19:
+  // asked "what was my total profit? Show exactly how you computed it", the advisor had
+  // only totalProfitAllTime (one number) and the 30-day breakdown, so it described the
+  // method in words and refused a per-product breakdown ("none exists for all-time").
+  // Same per-sale math as perProductStats, no date window, sorted highest-profit first
+  // so "most profitable product" is the first entry; entries sum to totalProfitAllTime.
+  // (The 30-day breakdown already existed as last30DaysByProduct — no new 30-day field
+  // is needed, only the prompt pointing at it; see api/advisor.ts.)
+  const profitByProductAllTime = perProductStats("all").sort((a, b) => b.profit - a.profit);
 
   // All-time totals the model has no other way to derive: it only ever sees a recent, capped
   // sample of sales (recentSales) plus 7/30-day rollups, so an all-time question ("total
@@ -503,6 +515,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
     todayByProduct,
     last30DaysByProduct,
     totalProfitAllTime,
+    profitByProductAllTime,
     moneyInAllTime,
     moneyOutAllTime,
     moneyInThisMonth,

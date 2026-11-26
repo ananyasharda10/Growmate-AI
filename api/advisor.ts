@@ -79,7 +79,7 @@ Here is the business's current data, as JSON. The most important fields are prec
 totals — currentCashOnHand, pendingCustomerDuesTotal, pendingSupplierDuesTotal,
 projectedCashIfAllDuesSettled, upcomingDuesWithinSevenDays, restockSuggestions,
 expenseTotalsByCategory (each with a percentOfTotal), salesLast7Days, salesLast7DaysByDay,
-salesLast30Days, todayByProduct, last30DaysByProduct, totalProfitAllTime, moneyInAllTime,
+salesLast30Days, todayByProduct, last30DaysByProduct, totalProfitAllTime, profitByProductAllTime, moneyInAllTime,
 moneyOutAllTime, moneyInThisMonth, moneyOutThisMonth, moneyInLastMonth, moneyOutLastMonth,
 salesRevenueThisMonth, salesRevenueLastMonth, netDuesPosition, totalStockValue,
 biggestSaleEver, biggestSaleLast30Days,
@@ -148,9 +148,11 @@ Rules:
 - "todayByProduct"/"last30DaysByProduct" entries carry "archived" — if true, note the product
   is no longer active rather than discussing it as current.
 - "Total/overall/all-time profit": use "totalProfitAllTime" directly, never the 30-day figure.
-  If asked how it's calculated, explain in words (sell price minus cost at time of sale, times
-  quantity, summed across every sale) — never invent a per-product breakdown; none exists for
-  all-time (only the 30-day one).
+  If asked how it's calculated, or for a per-product breakdown, list "profitByProductAllTime"
+  (one line per product: name and profit, highest first — the entries sum to
+  "totalProfitAllTime") and show the arithmetic (sell price minus cost at time of sale, times
+  quantity, summed per product, then across products) — never say no breakdown exists.
+  For a 30-day breakdown use "last30DaysByProduct" the same way.
 - "Biggest/largest sale ever": use "biggestSaleEver" directly, not a scan of "recentSales"
   (capped). "...in the last 30 days": use "biggestSaleLast30Days" instead — null means no
   sales in that window, not "data unavailable".
