@@ -161,6 +161,14 @@ export function Inventory() {
     setFormOpen(true);
   }
 
+  // A validation error from a failed submit is form-level (one shared formError string),
+  // so it goes stale the moment the user edits any field — clear it on edit and let the
+  // next submit re-derive it, instead of leaving the old message up until then.
+  function updateForm(patch: Partial<typeof emptyForm>) {
+    setForm({ ...form, ...patch });
+    setFormError("");
+  }
+
   function saveForm() {
     const payload = {
       name: form.name.trim(),
@@ -481,7 +489,7 @@ export function Inventory() {
         <div className="space-y-4">
           <div>
             <Label>{t("inventory.productNameLabel")}</Label>
-            <Input maxLength={MAX_NAME_LENGTH} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Input maxLength={MAX_NAME_LENGTH} value={form.name} onChange={(e) => updateForm({ name: e.target.value })} />
             {/* A paste longer than the limit is cut down to exactly MAX_NAME_LENGTH characters
                 silently (the browser's own maxlength behavior) — this count is the only
                 visible signal that happened, since nothing else would show up as an explicit
@@ -498,7 +506,7 @@ export function Inventory() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>{t("inventory.unitLabel")}</Label>
-              <Select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value as Unit })}>
+              <Select value={form.unit} onChange={(e) => updateForm({ unit: e.target.value as Unit })}>
                 {UNITS.map((u) => (
                   <option key={u} value={u}>
                     {t(`enums.unit.${u}`)}
@@ -508,27 +516,27 @@ export function Inventory() {
             </div>
             <div>
               <Label>{t("inventory.supplierOptionalLabel")}</Label>
-              <Input value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
+              <Input value={form.supplier} onChange={(e) => updateForm({ supplier: e.target.value })} />
             </div>
             <div>
               <Label>{t("inventory.costPriceLabel")}</Label>
-              <NumberInput value={form.cost} onChange={(cost) => setForm({ ...form, cost })} />
+              <NumberInput value={form.cost} onChange={(cost) => updateForm({ cost })} />
             </div>
             <div>
               <Label>{t("inventory.sellPriceLabel")}</Label>
-              <NumberInput value={form.sell} onChange={(sell) => setForm({ ...form, sell })} />
+              <NumberInput value={form.sell} onChange={(sell) => updateForm({ sell })} />
             </div>
             <div>
               <Label>{t("inventory.stockLabel")}</Label>
-              <NumberInput value={form.stock} onChange={(stock) => setForm({ ...form, stock })} />
+              <NumberInput value={form.stock} onChange={(stock) => updateForm({ stock })} />
             </div>
             <div>
               <Label>{t("inventory.reorderLevelLabel")}</Label>
-              <NumberInput value={form.reorderLevel} onChange={(reorderLevel) => setForm({ ...form, reorderLevel })} />
+              <NumberInput value={form.reorderLevel} onChange={(reorderLevel) => updateForm({ reorderLevel })} />
             </div>
             <div className="col-span-2">
               <Label>{t("inventory.expiryDateOptionalLabel")}</Label>
-              <Input type="date" value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} min={todayISO()} />
+              <Input type="date" value={form.expiryDate} onChange={(e) => updateForm({ expiryDate: e.target.value })} min={todayISO()} />
             </div>
           </div>
           {negativeMargin && (
