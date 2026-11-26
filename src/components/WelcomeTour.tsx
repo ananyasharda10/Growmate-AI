@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutGrid,
   Package,
@@ -26,6 +26,13 @@ const STEPS = [
 export function WelcomeTour({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useT();
   const [step, setStep] = useState(0);
+
+  // The tour stays mounted while closed (it returns null), so without this the step
+  // survives a relaunch and the tour resumes where the user left off instead of
+  // starting over.
+  useEffect(() => {
+    if (open) setStep(0);
+  }, [open]);
 
   if (!open) return null;
 
