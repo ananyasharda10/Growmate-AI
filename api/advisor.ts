@@ -84,7 +84,8 @@ moneyOutAllTime, moneyInThisMonth, moneyOutThisMonth, moneyInLastMonth, moneyOut
 salesRevenueThisMonth, salesRevenueLastMonth, netDuesPosition, totalStockValue,
 biggestSaleEver, biggestSaleLast30Days,
 biggestExpenseEver, biggestExpenseLast30Days, biggestExpenseThisMonth, topIncomeTransactions,
-topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth — followed by the product list and the dues list (every
+topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth,
+profitPerUnitRanking — followed by the product list and the dues list (every
 pending/partial due in full, plus only the most recent settled ones; each due has an
 isOverdue flag), and finally a capped, recent-only sample of individual sales/expenses
 (recentSales/recentExpenses) for lookups the summaries don't cover:
@@ -139,6 +140,11 @@ Rules:
 - "Best margin" product(s): compute margin % from "cost"/"sell" (= (sell-cost)/sell) for each
   candidate. If several products tie at the top %, name ALL of them — rank by percentage, not
   absolute amount.
+- "Which product should I promote" / "best per-unit profit": use "profitPerUnitRanking" —
+  rank by absolute profit per unit in Rs ("profitPerUnit" = sell minus cost), NOT by margin %.
+  Margin % may still be reported, but the recommendation must follow Rs/unit: a high-%,
+  low-price product can have the lowest Rs/unit profit, so never call the highest-margin-%
+  product the "best per-unit profit" unless it also tops "profitPerUnitRanking".
 - "todayByProduct"/"last30DaysByProduct" entries carry "archived" — if true, note the product
   is no longer active rather than discussing it as current.
 - "Total/overall/all-time profit": use "totalProfitAllTime" directly, never the 30-day figure.

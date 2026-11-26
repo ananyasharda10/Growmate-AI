@@ -119,6 +119,16 @@ export function buildAdvisorContext(ctx: AskContext): string {
   // as "known" instead of wrongly tripping the "couldn't find that product" rule.
   const products = allActiveProducts.slice(0, MAX_PRODUCTS);
 
+  // Per-unit profit ranking, highest first — for "which product should I promote"
+  // questions. Margin % and absolute profit per unit rank products differently
+  // (Roti has the highest margin % at 40% but the LOWEST profit per unit at Rs2),
+  // so the ranking is precomputed from sell minus cost instead of left for the
+  // model to re-derive — a real failure seen in testing: it recommended Roti as
+  // "best per-unit profit" on margin % alone.
+  const profitPerUnitRanking = [...allActiveProducts]
+    .map((p) => ({ name: p.name, profitPerUnit: p.sell - p.cost }))
+    .sort((a, b) => b.profitPerUnit - a.profitPerUnit);
+
   // ---- Precomputed totals and rolling windows (never left for the model to sum itself) ----
   // Every one of these mirrors a calculation the rest of the app already does (Dashboard,
   // Money In/Out, Analytics), specifically so the advisor's numbers always match what's on
@@ -485,6 +495,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
     totalStockValue,
     upcomingDuesWithinSevenDays: upcomingDues,
     restockSuggestions,
+    profitPerUnitRanking,
     expenseTotalsByCategory,
     salesLast7Days,
     salesLast7DaysByDay,
