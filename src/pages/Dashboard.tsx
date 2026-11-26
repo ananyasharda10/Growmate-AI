@@ -125,7 +125,13 @@ export function Dashboard() {
     });
   }
 
-  for (const r of restockSuggestions.slice(0, 2)) {
+  // No cap here: buildRestockSuggestions already uses the same stock <= reorderLevel
+  // boundary as the Inventory "Low" badge, the Running-low list and the "N products need
+  // restocking" count, and every product it returns gets an action. Capping this at the
+  // two most urgent silently dropped the third — and a product sitting exactly at its
+  // reorder level sorts last (ratio 1.0), so it was always the one cut, while the badge
+  // still flagged it Low.
+  for (const r of restockSuggestions) {
     actions.push({
       icon: <PackagePlus size={16} />,
       tone: "amber",
