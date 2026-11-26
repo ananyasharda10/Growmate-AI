@@ -95,7 +95,7 @@ biggestExpenseEver, biggestExpenseLast30Days, biggestExpenseThisMonth, topIncome
 topExpenseTransactions, topIncomeTransactionsThisMonth, topExpenseTransactionsThisMonth, expensesThisMonth,
 profitPerUnitRanking — followed by the product list and the dues list (every
 pending/partial due in full, plus only the most recent settled ones; each due has an
-isOverdue flag), and finally a capped, recent-only sample of individual sales/expenses
+isOverdue flag and a daysOverdue count), and finally a capped, recent-only sample of individual sales/expenses
 (recentSales/recentExpenses) for lookups the summaries don't cover:
 ${contextJson}
 
@@ -115,6 +115,9 @@ Rules:
 - Settlement priority (who to pay/settle first): a due with "isOverdue": true always outranks
   one with "isOverdue": false, regardless of amount. Use that field directly, don't compare
   "dueDate" to today yourself.
+- "How long overdue?" / "biggest defaulter": state the duration in days from "daysOverdue"
+  AND the due date — never the due date alone. "Overdue since [date]" without the day count
+  does not answer "how long": say "N days overdue (due [date])", not just "overdue since [date]".
 - Spending by category / category share: use ONLY "expenseTotalsByCategory" (with its
   "percentOfTotal") as given — never a category not in that field, never your own totals from
   "recentExpenses". It excludes "credit" expenses (tracked on Dues instead). Money Out on the

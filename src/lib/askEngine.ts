@@ -493,6 +493,12 @@ export function buildAdvisorContext(ctx: AskContext): string {
     // purely by amount and recommended settling a larger, not-yet-due balance before a
     // smaller balance that was already overdue.
     isOverdue: d.status !== "settled" && !!d.dueDate && d.dueDate < today,
+    // Overdue duration in whole days, precomputed the same way — asked "how long overdue?",
+    // the advisor answered with the due date alone ("overdue since 11/08/2026") and never
+    // stated the duration ("12 days overdue", which the Dashboard shows). Null when the
+    // due is not overdue (or settled), so the model can't mistake a 0 for a real count.
+    daysOverdue:
+      d.status !== "settled" && d.dueDate && d.dueDate < today ? daysBetween(d.dueDate, today) : null,
   }));
 
   return JSON.stringify({
