@@ -249,6 +249,8 @@ const hi: Translations = {
     addedToDuesSupplierNote: "यह अपने आप बकाया (जो आपको देना है) में जुड़ जाएगा।",
     recordExpenseBtn: "खर्च दर्ज करें",
     recentTransactionsTitle: "हाल के लेन-देन",
+    searchPlaceholder: "लेन-देन खोजें...",
+    noMatchingTransactions: "इन फ़िल्टर से कोई लेन-देन नहीं मिला।",
     noTransactions: "अभी तक कोई लेन-देन दर्ज नहीं हुआ।",
     showAllTransactionsBtn: "सभी {{count}} लेन-देन दिखाएं",
     editSaleTitle: "बिक्री एडिट करें",

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, Download, Pencil, Trash2, Wallet } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Download, Pencil, Search, Trash2, Wallet } from "lucide-react";
 import { useStore } from "../store/useStore";
 import { useT } from "../lib/i18n/useT";
 import { Card } from "../components/ui/Card";
@@ -183,8 +183,26 @@ export function MoneyInOut() {
   }, [sales, expenses, dues]);
 
   const [showAllTransactions, setShowAllTransactions] = useState(false);
+  const [search, setSearch] = useState("");
   const RECENT_TRANSACTIONS_PREVIEW = 25;
-  const recentTransactions = showAllTransactions ? allTransactions : allTransactions.slice(0, RECENT_TRANSACTIONS_PREVIEW);
+  // The text a row is searchable by: the description it shows — product name
+  // (or "Cash sale"), expense category, or who the due payment is from/to —
+  // plus its note. Same case-insensitive substring match as the Inventory
+  // product search. A plain filter, not a memo: the translated text comes
+  // from `t`, a fresh closure every render, so a useMemo here would either
+  // re-run every render anyway or trip the exhaustive-deps rule.
+  const searchQuery = search.trim().toLowerCase();
+  const filteredTransactions = allTransactions.filter((tx) => {
+    if (!searchQuery) return true;
+    const text =
+      tx.kind === "sale"
+        ? `${tx.sale.isQuickCash ? t("money.cashSaleLabel") : tx.sale.productName} ${tx.sale.note ?? ""}`
+        : tx.kind === "expense"
+          ? `${t(`enums.expenseCategory.${tx.expense.category}`)} ${tx.expense.note ?? ""}`
+          : t(tx.due.type === "customer" ? "money.duePaymentFromLabel" : "money.duePaymentToLabel", { name: tx.due.name });
+    return text.toLowerCase().includes(searchQuery);
+  });
+  const recentTransactions = showAllTransactions ? filteredTransactions : filteredTransactions.slice(0, RECENT_TRANSACTIONS_PREVIEW);
 
   function exportTransactions() {
     downloadCsvFile("transactions.csv", [
@@ -415,10 +433,19 @@ export function MoneyInOut() {
         </Card>
       )}
 
+      <div className="mb-4 flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Input placeholder={t("money.searchPlaceholder")} className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
+
       <Card className="p-6">
         <h2 className="mb-4 text-base font-semibold text-gray-900">{t("money.recentTransactionsTitle")}</h2>
-        {recentTransactions.length === 0 ? (
-          <p className="py-6 text-center text-sm text-gray-400">{t("money.noTransactions")}</p>
+        {filteredTransactions.length === 0 ? (
+          <p className="py-6 text-center text-sm text-gray-400">
+            {search.trim() ? t("money.noMatchingTransactions") : t("money.noTransactions")}
+          </p>
         ) : (
           <ul className="divide-y divide-gray-100">
             {recentTransactions.map((tx) =>
@@ -528,12 +555,12 @@ export function MoneyInOut() {
             )}
           </ul>
         )}
-        {!showAllTransactions && allTransactions.length > RECENT_TRANSACTIONS_PREVIEW && (
+        {!showAllTransactions && filteredTransactions.length > RECENT_TRANSACTIONS_PREVIEW && (
           <button
             onClick={() => setShowAllTransactions(true)}
             className="mt-4 w-full cursor-pointer rounded-lg border border-gray-200 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
           >
-            {t("money.showAllTransactionsBtn", { count: allTransactions.length })}
+            {t("money.showAllTransactionsBtn", { count: filteredTransactions.length })}
           </button>
         )}
       </Card>

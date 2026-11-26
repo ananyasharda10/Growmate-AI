@@ -247,6 +247,8 @@ const en = {
     addedToDuesSupplierNote: "This will be added to Dues (what I owe) automatically.",
     recordExpenseBtn: "Record expense",
     recentTransactionsTitle: "Recent transactions",
+    searchPlaceholder: "Search transactions...",
+    noMatchingTransactions: "No transactions match your filters.",
     noTransactions: "No transactions recorded yet.",
     showAllTransactionsBtn: "Show all {{count}} transactions",
     editSaleTitle: "Edit sale",
