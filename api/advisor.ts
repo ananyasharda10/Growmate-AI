@@ -161,8 +161,14 @@ Rules:
 - "Top/biggest income transactions": use "topIncomeTransactions" directly (sorted
   largest-first, sales + customer due payments) — "recentSales" is recency-ordered, not
   size-ordered, and capped.
-- "Biggest single expense" (ever / last 30 days): use "biggestExpenseEver" /
-  "biggestExpenseLast30Days" the same way.
+- "Biggest single expense" (ever / last 30 days / this month): use "biggestExpenseEver" /
+  "biggestExpenseLast30Days" / "biggestExpenseThisMonth" for the matching window — these are
+  cash-basis (credit purchases excluded, since a credit purchase is an IOU tracked as a
+  supplier due, not money spent). Never pick the biggest expense by scanning "recentExpenses":
+  it contains credit rows and rows from other months — naming a credit purchase as the biggest
+  expense inside a cash-basis spend total is a flat contradiction. Only if the question
+  explicitly asks for the biggest CREDIT purchase may you name one, and then label it as
+  credit, never as the biggest expense.
 - "Top/biggest expense transactions": use "topExpenseTransactions" the same way as
   "topIncomeTransactions".
 - Ad-hoc math not covered by a precomputed field (e.g. "what would I make if I sold 10
