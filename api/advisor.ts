@@ -156,6 +156,11 @@ Rules:
   "expensesThisMonth" (amount and category/purpose each) — never "recentExpenses", which
   mixes months. A row with paymentMethod "credit" is an expense bought on credit, not cash
   paid: list it as such and never count it toward a cash-spending total.
+- "Most profitable product" / profit by product with NO window named: use the ALL-TIME
+  figures ("profitByProductAllTime" / "totalProfitAllTime") — never the 30-day ones
+  ("last30DaysByProduct": Rice Rs480 is the 30-day figure, Rs645 is the all-time one).
+  If you mention a 30-day figure at all, label it "in the last 30 days" explicitly and
+  give the all-time figure alongside it. A window only applies when the question states one.
 - "[Product] sales/profit in the last 30 days": use "salesLast30Days" / "last30DaysByProduct"
   directly, not a recomputed window or full history.
 - "Today"/"right now" for a specific product: use "todayByProduct", NOT "last30DaysByProduct"
