@@ -177,7 +177,11 @@ export function Dues() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-gray-900">{formatMoney(remaining, currency)}</span>
-                    <Button variant="secondary" onClick={() => { setPayTarget(d); setPayAmount(remaining); }}>
+                    {/* Round the prefill to cents: the remaining balance is a difference of
+                        two converted amounts, so in USD mode it carries float dust
+                        (14.4578 - 6.0241 = 8.433700000000002) that the input would otherwise
+                        show raw, even though every formatted figure on the page reads $8.43. */}
+                    <Button variant="secondary" onClick={() => { setPayTarget(d); setPayAmount(Math.round(remaining * 100) / 100); }}>
                       {t("dues.payBtn")}
                     </Button>
                     <Button variant="outline" onClick={() => setSettleTarget(d)}>
