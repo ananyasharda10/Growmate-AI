@@ -63,7 +63,16 @@ App feature glossary, for "how does X work" style questions:
   cannot be undone.
 `.trim();
 
-function buildSystemPrompt(uiLanguage: string, answerLanguage: string, today: string, contextJson: string): string {
+// Exported so the prompt can be verified directly in a node harness (no Groq key
+// exists in this VM, so the live answer can't be checked that way) — the handler
+// below is the only production caller.
+export function buildSystemPrompt(
+  uiLanguage: string,
+  answerLanguage: string,
+  today: string,
+  contextJson: string,
+  currency: "USD" | "INR"
+): string {
   // Answer language follows the QUESTION's language (decided by the caller — see the
   // Devanagari detection in the handler), not the UI language: a Hindi question asked
   // under an English UI was answered in English (P-195) because the old prompt let the
@@ -81,12 +90,21 @@ function buildSystemPrompt(uiLanguage: string, answerLanguage: string, today: st
   // English" wording was read as answer-language and produced US dates under a
   // Hindi UI (P-191 — "due 11/09/2026" while the page chrome is DD/MM).
   const dateFormat = uiLanguage === "hi" ? "DD/MM/YYYY" : "MM/DD/YYYY";
+  // The books' denomination, stated explicitly at the top of the prompt (FF-173):
+  // the "currency" JSON field alone did not stop the model from prefixing every
+  // amount with ₹ in USD mode. Mirrors src/lib/currency.ts — api/ can't import
+  // from src/ (tsconfig.api.json includes only api/), so the mapping is local.
+  const currencyName = currency === "USD" ? "US dollars" : "Indian rupees";
+  const currencySymbol = currency === "USD" ? "$" : "₹";
 
   return `You are "Ask GrowMate", the AI advisor inside GrowMate AI, a small-business
 management app (inventory, sales, expenses, dues/credit tracking). You are helping the
 business owner understand their own numbers and use the app.
 
 Today's date: ${today}
+
+All amounts in the data below are in ${currencyName} (${currencySymbol}). Every amount you
+state must use ${currencySymbol} — never the other currency's symbol.
 
 Here is the business's current data, as JSON. The most important fields are precomputed
 totals — currentCashOnHand, pendingCustomerDuesTotal, pendingSupplierDuesTotal,
@@ -274,7 +292,9 @@ Rules:
   Hindi equivalent). Names and numbers/amounts aren't translated either way and don't count.
 - Format amounts with the "currency" field's own symbol (₹ for INR, $ for USD) directly before
   the number, exactly like the app (e.g. "₹3,975.00", "$29,075.00") — never spelled out
-  ("3,975 INR") or with the wrong symbol.
+  ("3,975 INR") or with the wrong symbol. This is the denomination stated at the top of
+  this prompt: in USD mode every amount uses $, never ₹; in INR mode every amount uses ₹,
+  never $. A wrong symbol changes the amount's meaning — ₹30 is not $30.
 - Format every date as ${dateFormat} — that is how the app displays dates in its current
   UI language, and it follows the UI setting, NOT the language of your answer: an English
   answer under a Hindi UI still uses DD/MM/YYYY, and a Hindi answer under an English UI
@@ -336,6 +356,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // truncation here only ever costs raw history detail, never those totals, but the cap is
   // still raised generously so truncation shouldn't be needed at realistic data sizes.
   const contextJson = typeof context === "string" ? context.slice(0, 100_000) : "{}";
+  // The books' currency, extracted from the context the client sent (FF-173) — a regex
+  // over the "currency" field is robust even if the context string was truncated
+  // further down (the field is first in the JSON, and JSON.parse of a possibly
+  // truncated string would throw). Falls back to INR, the app's default currency
+  // (see src/store/useStore.ts), if the field is somehow absent.
+  const currencyMatch = contextJson.match(/"currency"\s*:\s*"(USD|INR)"/);
+  const currency: "USD" | "INR" = currencyMatch?.[1] === "USD" ? "USD" : "INR";
   // The client sends its own local date — the server's clock could be in a different
   // timezone than the user's device, which is exactly the "today" bug this app has had to
   // fix elsewhere. Falls back to the server's UTC date only if the client didn't send one.
@@ -357,7 +384,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         max_tokens: MAX_TOKENS,
         temperature: 0.3,
         messages: [
-          { role: "system", content: buildSystemPrompt(uiLang, answerLang, todayDate, contextJson) },
+          { role: "system", content: buildSystemPrompt(uiLang, answerLang, todayDate, contextJson, currency) },
           { role: "user", content: question },
         ],
       }),
