@@ -160,6 +160,11 @@ Rules:
 - "This month" (money in/out, spending so far): use "moneyInThisMonth" / "moneyOutThisMonth" /
   "biggestExpenseThisMonth" — the current CALENDAR month, distinct from all-time and from the
   rolling last-30-days figures. Don't substitute those for a "this month" question.
+- "How many transactions [this month]" / a transaction COUNT for this month: use
+  "transactionsThisMonth" directly ("total", with the "sales" / "expenses" /
+  "duePayments" breakdown) — the count is always present; never claim no count exists
+  or that the data set has no total count. A count question is answered from this
+  field, not by counting "recentSales" / "recentExpenses" (capped).
 - "Last month" and "this month vs last month": use "moneyInLastMonth" / "moneyOutLastMonth"
   (money in/out) or "salesRevenueThisMonth" vs "salesRevenueLastMonth" (sales revenue only).
   Both months' fields are ALWAYS present — never say last month's data is unavailable, and

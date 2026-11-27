@@ -347,6 +347,26 @@ export function buildAdvisorContext(ctx: AskContext): string {
       .filter((p) => inThisMonth(dateOnly(p.date)))
       .reduce((s, p) => s + p.amount, 0);
 
+  // Month-scoped transaction counts — the gap behind P-209: asked for November
+  // transactions WITH a count, the advisor gave exact totals but withheld the
+  // count, claiming "The data set doesn't include a total count of November
+  // transactions" — the count exists (121 November rows on the Nov 26 seed:
+  // 114 sales + 5 expenses + 2 due payments). Counted from the same
+  // month-scoped rows as the money-in/out totals above, so the count and the
+  // totals can never disagree about which rows are "this month". Due payments
+  // are counted from both customer and supplier dues (a payment received and
+  // a payment made are both transactions); the breakdown keeps them as one
+  // "duePayments" figure.
+  const duePaymentsThisMonth = ctx.dues
+    .flatMap((d) => d.payments)
+    .filter((p) => inThisMonth(dateOnly(p.date)));
+  const transactionsThisMonth = {
+    total: salesThisMonth.length + expensesThisMonth.length + duePaymentsThisMonth.length,
+    sales: salesThisMonth.length,
+    expenses: expensesThisMonth.length,
+    duePayments: duePaymentsThisMonth.length,
+  };
+
   // Last calendar month, same formulas — "this month vs last month" is one of the most
   // common owner questions, and the context previously contained NO last-month fields
   // at all, so the advisor either refused (claiming last month's data did not exist)
@@ -530,6 +550,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
     moneyOutAllTime,
     moneyInThisMonth,
     moneyOutThisMonth,
+    transactionsThisMonth,
     moneyInLastMonth,
     moneyOutLastMonth,
     salesRevenueThisMonth,
