@@ -285,6 +285,23 @@ export function buildAdvisorContext(ctx: AskContext): string {
   const todayByProduct = perProductStats(1);
   const last30DaysByProduct = perProductStats(30);
 
+  // Promote-signal enrichment (FF-164/FF-160): per-unit profit alone is the wrong
+  // promote signal when another product beats it on both margin on hand and
+  // 30-day velocity — Soap Bars tops profit per unit (Rs30) but Rice holds more
+  // margin on hand (Rs900 vs Rs660) and sold far faster in the last 30 days
+  // (32 vs 5), a real failure seen in testing, where Soap Bars was recommended
+  // on per-unit profit alone. "marginOnHand" is stock x profit per unit (the
+  // profit actually sitting on the shelf); "qtySoldLast30Days" comes from
+  // last30DaysByProduct above. Built as a second step over profitPerUnitRanking
+  // (spread, so the cost/sell/profitPerUnit fields stay exactly as defined
+  // there) because the velocity figure only exists from this point on.
+  const qtySoldLast30DaysByProduct = new Map(last30DaysByProduct.map((e) => [e.product, e.qtySold]));
+  const profitPerUnitRankingWithMarginAndVelocity = profitPerUnitRanking.map((entry) => ({
+    ...entry,
+    marginOnHand: (productMap.get(entry.name)?.stock ?? 0) * entry.profitPerUnit,
+    qtySoldLast30Days: qtySoldLast30DaysByProduct.get(entry.name) ?? 0,
+  }));
+
   // All-time counterpart to last30DaysByProduct above — the missing piece behind FF-19:
   // asked "what was my total profit? Show exactly how you computed it", the advisor had
   // only totalProfitAllTime (one number) and the 30-day breakdown, so it described the
@@ -537,7 +554,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
     totalStockValue,
     upcomingDuesWithinSevenDays: upcomingDues,
     restockSuggestions,
-    profitPerUnitRanking,
+    profitPerUnitRanking: profitPerUnitRankingWithMarginAndVelocity,
     expenseTotalsByCategory,
     salesLast7Days,
     salesLast7DaysByDay,

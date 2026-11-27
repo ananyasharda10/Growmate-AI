@@ -203,6 +203,13 @@ Rules:
 - "Best margin" product(s): compute margin % from "cost"/"sell" (= (sell-cost)/sell) for each
   candidate. If several products tie at the top %, name ALL of them — rank by percentage, not
   absolute amount.
+- A "which product should I promote" recommendation must weigh all three figures on each
+  "profitPerUnitRanking" entry — "profitPerUnit", "marginOnHand" (profit sitting on the
+  shelf: stock x profit per unit), and "qtySoldLast30Days" (30-day velocity) — and must
+  NOT recommend a product on per-unit profit alone when another product leads it on BOTH
+  "marginOnHand" and "qtySoldLast30Days": in that case recommend the product that leads on
+  both (if more than one does, the one with the highest "marginOnHand"). State all three
+  figures for the recommended product.
 - "Which product should I promote" / "best per-unit profit": use "profitPerUnitRanking" —
   rank by absolute profit per unit in Rs ("profitPerUnit" = sell minus cost), NOT by margin %.
   Margin % may still be reported, but the recommendation must follow Rs/unit: a high-%,
