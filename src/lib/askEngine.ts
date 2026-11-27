@@ -124,9 +124,13 @@ export function buildAdvisorContext(ctx: AskContext): string {
   // (Roti has the highest margin % at 40% but the LOWEST profit per unit at Rs2),
   // so the ranking is precomputed from sell minus cost instead of left for the
   // model to re-derive — a real failure seen in testing: it recommended Roti as
-  // "best per-unit profit" on margin % alone.
+  // "best per-unit profit" on margin % alone. Each entry also carries "cost" and
+  // "sell" alongside "profitPerUnit", so sell minus cost = profitPerUnit is
+  // checkable inside the same object — a second real failure (FF-172): asked for
+  // the most profitable product overall, the advisor cited Soap Bars' Rs90 SELL
+  // price as its profit per unit instead of its Rs30 profit per unit.
   const profitPerUnitRanking = [...allActiveProducts]
-    .map((p) => ({ name: p.name, profitPerUnit: p.sell - p.cost }))
+    .map((p) => ({ name: p.name, cost: p.cost, sell: p.sell, profitPerUnit: p.sell - p.cost }))
     .sort((a, b) => b.profitPerUnit - a.profitPerUnit);
 
   // ---- Precomputed totals and rolling windows (never left for the model to sum itself) ----

@@ -180,6 +180,10 @@ Rules:
   Margin % may still be reported, but the recommendation must follow Rs/unit: a high-%,
   low-price product can have the lowest Rs/unit profit, so never call the highest-margin-%
   product the "best per-unit profit" unless it also tops "profitPerUnitRanking".
+  When you state a product's per-unit profit, take it from its "profitPerUnit" value
+  directly — it is already sell minus cost. NEVER quote a product's "sell" price as its
+  profit per unit: the "sell" figure is what the customer pays, the profit is the
+  "profitPerUnit" figure. State the amount with the "currency" field's symbol.
 - "todayByProduct"/"last30DaysByProduct" entries carry "archived" — if true, note the product
   is no longer active rather than discussing it as current.
 - "Total/overall/all-time profit": use "totalProfitAllTime" directly, never the 30-day figure.
