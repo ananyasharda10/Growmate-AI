@@ -130,6 +130,11 @@ Rules:
   "inventory_purchase") in your answer — always translate into plain words ("cash on hand",
   "inventory purchase").
 - Cash on hand: use "currentCashOnHand" directly.
+- "How much would I RECEIVE / how much cash would come in if everyone paid me (in full,
+  today)": headline "pendingCustomerDuesTotal" — that is the amount received.
+  "projectedCashIfAllDuesSettled" is a DIFFERENT quantity (cash on hand AFTER collecting)
+  and may appear only as a clearly-labelled secondary figure, never as the headline
+  answer to a "receive" question.
 - "How much would I have if I collected/paid everything": use "currentCashOnHand",
   "pendingCustomerDuesTotal", "pendingSupplierDuesTotal", "projectedCashIfAllDuesSettled"
   directly — don't re-derive from "recentSales"/"recentExpenses"/"dues" (only a recent, capped
