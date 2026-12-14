@@ -618,7 +618,7 @@ const en = {
       },
       thirdPartyServices: {
         heading: "6. Third-party services",
-        body: "The app relies on third-party infrastructure to work: Supabase for account authentication and data storage, and Groq for the AI Advisor's answers. Your use of the app is also subject to those providers processing data as described in our Privacy Policy.",
+        body: "The app relies on third-party infrastructure to work: Supabase for account authentication and data storage, and Anthropic (Claude) for the AI Advisor's answers, with Groq as a fallback provider. Your use of the app is also subject to those providers processing data as described in our Privacy Policy.",
       },
       disclaimer: {
         heading: "7. No warranty",
@@ -646,7 +646,7 @@ const en = {
       },
       howWeUseIt: {
         heading: "2. How we use it",
-        body: "To show your data back to you and power the app's features — inventory tracking, cash calculations, analytics, and reminders. When you use the AI Advisor, the relevant parts of your business data (and your question) are sent to our AI provider, Groq, to generate an answer — this happens only when you actively ask a question.",
+        body: "To show your data back to you and power the app's features — inventory tracking, cash calculations, analytics, and reminders. When you use the AI Advisor, the relevant parts of your business data (and your question) are sent to our AI provider, Anthropic (Claude), to generate an answer — or to Groq if Anthropic is unavailable — this happens only when you actively ask a question.",
       },
       dataStorage: {
         heading: "3. Where your data is stored",
@@ -654,7 +654,7 @@ const en = {
       },
       dataSharing: {
         heading: "4. Data sharing",
-        body: "We don't sell your data. It's shared only with the infrastructure providers needed to run the app (Supabase for storage/auth, Groq for AI Advisor answers), and only to the extent needed for those features to work.",
+        body: "We don't sell your data. It's shared only with the infrastructure providers needed to run the app (Supabase for storage/auth, Anthropic for AI Advisor answers, with Groq as fallback), and only to the extent needed for those features to work.",
       },
       yourChoices: {
         heading: "5. Your choices",

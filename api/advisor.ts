@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 const GROQ_MODEL = "openai/gpt-oss-120b";
+const ANTHROPIC_MODEL = "claude-haiku-5-5";
 
 // The model doesn't always follow the "plain text only" instruction perfectly — strip
 // common markdown markers as a backstop so stray ** or # never reach the chat UI, which
@@ -321,17 +322,196 @@ Rules:
 ${FEATURE_GLOSSARY}`;
 }
 
+// Provider switch (Dec 2026): the advisor request outgrew Groq's free-tier
+// 8,000 tokens-per-minute cap (Groq 413 "Request too large", 8,947 tokens
+// requested), and Groq's paid Developer tier upgrades are paused, so the
+// primary provider is now Anthropic's Claude Haiku 5.5, with Groq kept as
+// fallback. ADVISOR_PROVIDER ("haiku" | "groq") selects the primary; the
+// other provider is the fallback whenever its key is set, so the order can
+// be flipped from Vercel env vars without a code change. With no
+// ADVISOR_PROVIDER set, Haiku is primary when ANTHROPIC_API_KEY exists and
+// Groq otherwise. Prompt, grounding, caps, and client-facing error messages
+// are identical whichever provider answers.
+type ProviderName = "haiku" | "groq";
+
+type ProviderResult =
+  | { ok: true; provider: ProviderName; answer: string; truncated: boolean }
+  | {
+      ok: false;
+      provider: ProviderName;
+      // "http": provider answered with an error status. "no-content": provider
+      // answered 200 but with no usable text. "timeout"/"exception": the fetch
+      // itself failed. The handler maps the LAST failure to the same client
+      // messages the single-provider code used.
+      kind: "http" | "no-content" | "timeout" | "exception";
+      status?: number;
+      detail?: string;
+    };
+
+async function callGroq(
+  apiKey: string,
+  systemPrompt: string,
+  question: string
+): Promise<ProviderResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        max_tokens: MAX_TOKENS,
+        temperature: 0.3,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: question },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!groqRes.ok) {
+      const detail = await groqRes.text().catch(() => "");
+      console.error("Groq API error:", groqRes.status, detail);
+      return { ok: false, provider: "groq", kind: "http", status: groqRes.status, detail };
+    }
+
+    const data = (await groqRes.json()) as {
+      choices?: { message?: { content?: string }; finish_reason?: string }[];
+    };
+    const answer = data.choices?.[0]?.message?.content;
+    if (!answer) {
+      console.error("Groq API returned no content:", JSON.stringify(data));
+      return { ok: false, provider: "groq", kind: "no-content" };
+    }
+    return {
+      ok: true,
+      provider: "groq",
+      answer,
+      truncated: data.choices?.[0]?.finish_reason === "length",
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "AbortError";
+    console.error("Advisor groq request failed:", err);
+    return { ok: false, provider: "groq", kind: isTimeout ? "timeout" : "exception" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function callAnthropic(
+  apiKey: string,
+  systemPrompt: string,
+  question: string
+): Promise<ProviderResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: ANTHROPIC_MODEL,
+        max_tokens: MAX_TOKENS,
+        // Haiku 5.5 thinks adaptively by default and thinking tokens count
+        // against max_tokens; disabling it keeps the whole MAX_TOKENS budget
+        // for the visible answer, matching the budget the prompt and the
+        // length fallback below were tuned around. No temperature/top_p/top_k:
+        // non-default sampling values are a 400 on this model.
+        thinking: { type: "disabled" },
+        system: systemPrompt,
+        messages: [{ role: "user", content: question }],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!anthropicRes.ok) {
+      const detail = await anthropicRes.text().catch(() => "");
+      console.error("Anthropic API error:", anthropicRes.status, detail);
+      return { ok: false, provider: "haiku", kind: "http", status: anthropicRes.status, detail };
+    }
+
+    const data = (await anthropicRes.json()) as {
+      content?: { type?: string; text?: string }[];
+      stop_reason?: string;
+    };
+    // Content is a block list; a thinking block can precede the text, so
+    // select blocks by type rather than taking content[0].
+    const answer = (data.content ?? [])
+      .filter((block) => block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text)
+      .join("");
+    if (!answer) {
+      console.error("Anthropic API returned no content:", JSON.stringify(data));
+      return { ok: false, provider: "haiku", kind: "no-content" };
+    }
+    return {
+      ok: true,
+      provider: "haiku",
+      answer,
+      truncated: data.stop_reason === "max_tokens",
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "AbortError";
+    console.error("Advisor haiku request failed:", err);
+    return { ok: false, provider: "haiku", kind: isTimeout ? "timeout" : "exception" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
     return;
   }
 
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    console.error("GROQ_API_KEY is not set");
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  const groqKey = process.env.GROQ_API_KEY;
+  const requestedProvider = process.env.ADVISOR_PROVIDER?.trim().toLowerCase();
+  if (
+    requestedProvider &&
+    requestedProvider !== "haiku" &&
+    requestedProvider !== "groq"
+  ) {
+    console.error(
+      `ADVISOR_PROVIDER "${requestedProvider}" is not recognized; expected "haiku" or "groq"`
+    );
+  }
+  const primaryProvider: ProviderName =
+    requestedProvider === "groq"
+      ? "groq"
+      : requestedProvider === "haiku"
+        ? "haiku"
+        : anthropicKey
+          ? "haiku"
+          : "groq";
+  const providerKeys: Record<ProviderName, string | undefined> = {
+    haiku: anthropicKey,
+    groq: groqKey,
+  };
+  // Primary first, the other provider as fallback — each only when its key
+  // is set, so flipping ADVISOR_PROVIDER swaps the order symmetrically.
+  const providerOrder = (
+    [primaryProvider, primaryProvider === "haiku" ? "groq" : "haiku"] as ProviderName[]
+  ).filter((provider) => providerKeys[provider]);
+  if (providerOrder.length === 0) {
+    console.error("Neither ANTHROPIC_API_KEY nor GROQ_API_KEY is set");
     res.status(500).json({ error: "Advisor is not configured." });
     return;
+  }
+  if (providerOrder[0] !== primaryProvider) {
+    console.error(
+      `Advisor primary provider ${primaryProvider} has no API key set; using ${providerOrder[0]}`
+    );
   }
 
   const { question, language, context, today } = (req.body ?? {}) as {
@@ -386,70 +566,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const todayDate =
     typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const systemPrompt = buildSystemPrompt(uiLang, answerLang, todayDate, contextJson, currency);
 
-  try {
-    const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        max_tokens: MAX_TOKENS,
-        temperature: 0.3,
-        messages: [
-          { role: "system", content: buildSystemPrompt(uiLang, answerLang, todayDate, contextJson, currency) },
-          { role: "user", content: question },
-        ],
-      }),
-      signal: controller.signal,
-    });
+  let lastFailure: Extract<ProviderResult, { ok: false }> | undefined;
+  for (let i = 0; i < providerOrder.length; i++) {
+    const provider = providerOrder[i];
+    const result =
+      provider === "haiku"
+        ? await callAnthropic(providerKeys.haiku as string, systemPrompt, question)
+        : await callGroq(providerKeys.groq as string, systemPrompt, question);
 
-    if (!groqRes.ok) {
-      const detail = await groqRes.text().catch(() => "");
-      console.error("Groq API error:", groqRes.status, detail);
-      if (groqRes.status === 429) {
-        // Groq's free/on-demand tier's per-minute token budget is tight enough that a burst
-        // of questions (or several people testing at once) can exhaust it; its error message
-        // includes exactly how long to wait, so surface that instead of a generic failure —
-        // this reads as "busy, try shortly," not "broken."
-        const waitMatch = detail.match(/try again in ([\d.]+)s/i);
-        const waitSeconds = waitMatch ? Math.ceil(Number(waitMatch[1])) : undefined;
-        res.status(429).json({
-          error: waitSeconds
-            ? `The advisor is getting a lot of questions right now — please wait about ${waitSeconds} seconds and try again.`
-            : "The advisor is getting a lot of questions right now — please wait a moment and try again.",
-          // Structured, separate from the message above, so the client can drive a live
-          // countdown instead of just showing a static "wait about Xs" line that never
-          // updates — a real complaint from testing (the retry felt like a dead end).
-          retryAfterSeconds: waitSeconds,
-        });
-        return;
+    if (!result.ok) {
+      lastFailure = result;
+      const nextProvider = providerOrder[i + 1];
+      if (nextProvider) {
+        console.error(
+          `Advisor provider ${provider} failed${
+            result.status ? ` with status ${result.status}` : ` (${result.kind})`
+          }; falling back to ${nextProvider}`
+        );
       }
-      res.status(502).json({ error: "The advisor couldn't process that right now." });
-      return;
+      continue;
     }
 
-    const data = (await groqRes.json()) as {
-      choices?: { message?: { content?: string }; finish_reason?: string }[];
-    };
-    const answer = data.choices?.[0]?.message?.content;
-    if (!answer) {
-      console.error("Groq API returned no content:", JSON.stringify(data));
-      res.status(502).json({ error: "The advisor couldn't process that right now." });
-      return;
-    }
-    // finish_reason "length" means the model was cut off mid-answer by the token budget.
-    // The original handling discarded the whole answer and returned an error, which in
-    // practice meant ordinary multi-part questions ("give me 3 suggestions") reliably got
-    // NO answer at all — worse for the user than an incomplete one. The partial text is
-    // still never presented as if complete: it is trimmed back to its last complete
-    // sentence and returned with an explicit note that it was cut short. Only when there
-    // is no complete sentence to salvage does this fall back to the error below.
-    if (data.choices?.[0]?.finish_reason === "length") {
+    const { answer } = result;
+    const providerLabel = provider === "haiku" ? "Anthropic" : "Groq";
+    // Truncated (Groq finish_reason "length", Anthropic stop_reason
+    // "max_tokens") means the model was cut off mid-answer by the token
+    // budget. The original handling discarded the whole answer and returned
+    // an error, which in practice meant ordinary multi-part questions ("give
+    // me 3 suggestions") reliably got NO answer at all — worse for the user
+    // than an incomplete one. The partial text is still never presented as
+    // if complete: it is trimmed back to its last complete sentence and
+    // returned with an explicit note that it was cut short. Only when there
+    // is no complete sentence to salvage does this fall back to the error
+    // below.
+    if (result.truncated) {
       const cleaned = dedupeRepeatedAnswer(stripMarkdown(answer.trim()));
       const cut = Math.max(
         cleaned.lastIndexOf(". "),
@@ -459,23 +611,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
       const trimmed = cut > cleaned.length * 0.4 ? cleaned.slice(0, cut + 1) : "";
       if (trimmed) {
-        console.error("Groq response truncated by max_tokens; returning trimmed answer");
+        console.error(`${providerLabel} response truncated by max_tokens; returning trimmed answer`);
         res.status(200).json({ answer: `${trimmed} (That answer was cut short — ask a follow-up if you need the rest.)` });
         return;
       }
-      console.error("Groq response truncated by max_tokens with nothing salvageable:", answer);
+      console.error(`${providerLabel} response truncated by max_tokens with nothing salvageable:`, answer);
       res.status(502).json({ error: "That answer was too long to finish — try asking for fewer things at once, or rephrase it more narrowly." });
       return;
     }
 
     res.status(200).json({ answer: dedupeRepeatedAnswer(stripMarkdown(answer.trim())) });
-  } catch (err) {
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    console.error("Advisor request failed:", err);
-    res.status(isTimeout ? 504 : 500).json({
-      error: isTimeout ? "The advisor took too long to respond." : "The advisor couldn't process that right now.",
-    });
-  } finally {
-    clearTimeout(timeout);
+    return;
   }
+
+  // Every configured provider failed; map the last failure to the same
+  // client messages the single-provider code used.
+  if (lastFailure?.kind === "http" && lastFailure.status === 429) {
+    // A provider's per-minute token budget is tight enough that a burst of
+    // questions (or several people testing at once) can exhaust it; Groq's
+    // error message includes exactly how long to wait, so surface that
+    // instead of a generic failure — this reads as "busy, try shortly," not
+    // "broken."
+    const waitMatch = (lastFailure.detail ?? "").match(/try again in ([\d.]+)s/i);
+    const waitSeconds = waitMatch ? Math.ceil(Number(waitMatch[1])) : undefined;
+    res.status(429).json({
+      error: waitSeconds
+        ? `The advisor is getting a lot of questions right now — please wait about ${waitSeconds} seconds and try again.`
+        : "The advisor is getting a lot of questions right now — please wait a moment and try again.",
+      // Structured, separate from the message above, so the client can drive a live
+      // countdown instead of just showing a static "wait about Xs" line that never
+      // updates — a real complaint from testing (the retry felt like a dead end).
+      retryAfterSeconds: waitSeconds,
+    });
+    return;
+  }
+  if (lastFailure?.kind === "timeout") {
+    res.status(504).json({ error: "The advisor took too long to respond." });
+    return;
+  }
+  if (lastFailure?.kind === "exception") {
+    res.status(500).json({ error: "The advisor couldn't process that right now." });
+    return;
+  }
+  res.status(502).json({ error: "The advisor couldn't process that right now." });
 }
