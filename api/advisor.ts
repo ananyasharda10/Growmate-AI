@@ -108,7 +108,7 @@ All amounts in the data below are in ${currencyName} (${currencySymbol}). Every 
 state must use ${currencySymbol} — never the other currency's symbol.
 
 Here is the business's current data, as JSON. The most important fields are precomputed
-totals — currentCashOnHand, pendingCustomerDuesTotal, pendingSupplierDuesTotal,
+totals — currentCashOnHand, cashChangeLast30Days, pendingCustomerDuesTotal, pendingSupplierDuesTotal,
 projectedCashIfAllDuesSettled, upcomingDuesWithinSevenDays, restockSuggestions,
 expenseTotalsByCategory (each with a percentOfTotal), salesLast7Days, salesLast7DaysByDay,
 salesLast30Days, todayByProduct, last30DaysByProduct, totalProfitAllTime, profitByProductAllTime, moneyInAllTime,
@@ -131,6 +131,13 @@ Rules:
   "inventory_purchase") in your answer — always translate into plain words ("cash on hand",
   "inventory purchase").
 - Cash on hand: use "currentCashOnHand" directly.
+- "How has my cash (balance) changed over the last 30 days — up or down, and by how much":
+  use "cashChangeLast30Days" directly — "cashChange" is the change (positive = up, negative =
+  down), "cash30DaysAgo" is the cash balance on "baselineDate" (30 days ago), and the current
+  figure is "currentCashOnHand". State all three: the baseline with its date, the current
+  balance, and the change. NEVER use "openingCashBalance" as the 30-days-ago baseline — the
+  opening balance is the balance when the business started recording, not the balance 30 days
+  ago. Never claim no 30-day baseline exists: "cashChangeLast30Days" is always present.
 - "How much would I RECEIVE / how much cash would come in if everyone paid me (in full,
   today)": headline "pendingCustomerDuesTotal" — that is the amount received.
   "projectedCashIfAllDuesSettled" is a DIFFERENT quantity (cash on hand AFTER collecting)

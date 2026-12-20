@@ -384,6 +384,46 @@ export function buildAdvisorContext(ctx: AskContext): string {
     duePayments: duePaymentsThisMonth.length,
   };
 
+  // Cash 30 days ago — the baseline for "how has my cash changed over the last
+  // 30 days" (FF-125). The advisor previously had no such figure, so it used
+  // the OPENING balance (Rs5,000) as the baseline and reported +Rs7,998 — the
+  // opening balance is not the balance 30 days ago. The baseline is the cash
+  // position at the start of the date 30 days before today (the plain-English
+  // "30 days ago"), computed from the dated ledger exactly the way cashOnHand
+  // is: opening cash plus the signed cash flow of every row dated BEFORE that
+  // date — cash sales received, cash expenses paid, customer due payments
+  // received, supplier due payments made. Credit sales/expenses contribute
+  // nothing (they are IOUs, not cash — the same exclusion cashOnHand applies,
+  // via cashReceivedFromSales/cashPaidForExpenses). Because the baseline and
+  // the current figure share that cash basis, the change is exactly the signed
+  // cash flow inside the 30-day window: currentCashOnHand minus cash30DaysAgo.
+  // On the Nov 26 seed: baseline Rs3,235 at the start of 2026-10-27, change
+  // +Rs9,763 to Rs12,998. The window start is today minus 30 calendar days —
+  // NOT the first day of the salesLast30Days window, which starts at today
+  // minus 29 — and the figure is recomputed from the ledger on every call, so
+  // it follows the seed's date shift instead of a hardcoded date.
+  const cash30DaysAgoDate = addDays(today, -30);
+  const beforeCash30DaysAgo = (dateISO: string) => dateISO < cash30DaysAgoDate;
+  const cash30DaysAgo =
+    ctx.openingCashBalance +
+    cashReceivedFromSales(ctx.sales.filter((s) => beforeCash30DaysAgo(localDateOf(s.date)))) -
+    cashPaidForExpenses(ctx.expenses.filter((e) => beforeCash30DaysAgo(localDateOf(e.date)))) +
+    ctx.dues
+      .filter((d) => d.type === "customer")
+      .flatMap((d) => d.payments)
+      .filter((p) => beforeCash30DaysAgo(dateOnly(p.date)))
+      .reduce((s, p) => s + p.amount, 0) -
+    ctx.dues
+      .filter((d) => d.type === "supplier")
+      .flatMap((d) => d.payments)
+      .filter((p) => beforeCash30DaysAgo(dateOnly(p.date)))
+      .reduce((s, p) => s + p.amount, 0);
+  const cashChangeLast30Days = {
+    baselineDate: cash30DaysAgoDate,
+    cash30DaysAgo,
+    cashChange: currentCashOnHand - cash30DaysAgo,
+  };
+
   // Last calendar month, same formulas — "this month vs last month" is one of the most
   // common owner questions, and the context previously contained NO last-month fields
   // at all, so the advisor either refused (claiming last month's data did not exist)
@@ -547,6 +587,7 @@ export function buildAdvisorContext(ctx: AskContext): string {
     currency: ctx.currency,
     openingCashBalance: ctx.openingCashBalance,
     currentCashOnHand,
+    cashChangeLast30Days,
     pendingCustomerDuesTotal,
     pendingSupplierDuesTotal,
     projectedCashIfAllDuesSettled,
