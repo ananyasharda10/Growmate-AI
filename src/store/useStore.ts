@@ -134,7 +134,17 @@ interface StoreState {
 
 function recomputeDueStatus(due: Due): Due {
   const paid = due.payments.reduce((s, p) => s + p.amount, 0);
-  if (paid >= due.originalAmount) {
+  const remaining = due.originalAmount - paid;
+  // A sub-cent residue — e.g. 0.0037 left after paying a 2-decimal-rounded
+  // prefill against a converted total — displays as $0.00 outstanding, so the
+  // due is settled in every way the user can see. Comparing exact figures
+  // here left such dues stuck "Partial" forever (FF-176): the paid sum can
+  // never equal the converted total, because the prefill rounds the payment
+  // to cents while the total keeps 4 decimals. The tolerance is half a cent
+  // in the current currency (both currencies display 2 decimals), so a
+  // genuinely-partial due — anything that displays as $0.01 or more owed —
+  // still shows Partial.
+  if (remaining <= 0 || Math.round(remaining * 100) === 0) {
     return { ...due, status: "settled", settledAt: due.payments.at(-1)?.date ?? nowISO() };
   }
   if (paid > 0) {
@@ -837,11 +847,28 @@ export const useStore = create<StoreState>()(
       // here too, so a settle payment is undoable the same way).
       const paymentId = id();
       set((s) => ({
-        dues: s.dues.map((d) =>
-          d.id === dueId
-            ? recomputeDueStatus({ ...d, payments: [...d.payments, { id: paymentId, amount, date: date ?? todayISO() }] })
-            : d
-        ),
+        dues: s.dues.map((d) => {
+          if (d.id !== dueId) return d;
+          // If this payment leaves only a sub-cent residue — an amount that
+          // displays as $0.00 — record the exact remaining instead, so the
+          // paid sum lands exactly on the total (FF-176). The user asked to
+          // pay the rest; the rounded prefill just can't express the last
+          // fraction of a cent. Without this, the paid sum sits 1¢ short of
+          // the total forever ("Paid $14.45 of $14.46") even though nothing
+          // is owed. Only snaps residues that round to zero at 2 decimals;
+          // a genuinely-partial payment is recorded exactly as entered.
+          const paidBefore = d.payments.reduce((sum, p) => sum + p.amount, 0);
+          const shortfall = d.originalAmount - paidBefore - amount;
+          // Rounded to 4 decimals like every other stored converted amount, so
+          // the recorded payment stays a clean 4-decimal value (8.4337) rather
+          // than float dust (8.433700000000002); the status tolerance above
+          // absorbs the ~1e-15 this rounding can leave behind.
+          const recorded =
+            shortfall > 0 && Math.round(shortfall * 100) === 0
+              ? Math.round((d.originalAmount - paidBefore) * 10000) / 10000
+              : amount;
+          return recomputeDueStatus({ ...d, payments: [...d.payments, { id: paymentId, amount: recorded, date: date ?? todayISO() }] });
+        }),
         undoableDuePayments: { ...s.undoableDuePayments, [dueId]: paymentId },
       }));
       if (get().isDemo) return;
