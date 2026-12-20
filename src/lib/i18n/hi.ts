@@ -284,7 +284,7 @@ const hi: Translations = {
     editDuePaymentTitle: "भुगतान एडिट करें",
     deleteDuePaymentTitle: "भुगतान डिलीट करें?",
     deleteDuePaymentMsg: "इससे यह भुगतान हट जाएगा और बकाया राशि अपडेट हो जाएगी।",
-    duePaymentTooHigh: "यह भुगतान {{amount}} से अधिक नहीं हो सकता।",
+    duePaymentExtraNote: "इसमें बकाया राशि से {{amount}} ज़्यादा शामिल है",
   },
 
   dues: {

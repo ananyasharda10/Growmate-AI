@@ -97,7 +97,14 @@ export function Dues() {
 
   function submitPayment() {
     if (!payTarget || payAmount <= 0) return;
-    addDuePayment(payTarget.id, Math.min(payAmount, dueAmountRemaining(payTarget)));
+    // Record the full amount actually received, even when it exceeds what
+    // was outstanding (FF-177): capping it at the remaining balance made
+    // the excess vanish from the books — paying Rs1,000 against Rs700 owed
+    // recorded only Rs700 of Money In and understated cash by Rs300. The
+    // due settles, cash reflects the real receipt, and the excess stays
+    // visible on the settled row ("Paid Rs1,500 of Rs1,200") and on the
+    // Money page row. Undo reverses the full recorded amount.
+    addDuePayment(payTarget.id, payAmount);
     setPayTarget(null);
     setPayAmount(0);
   }
@@ -222,7 +229,13 @@ export function Dues() {
               <li key={d.id} className="flex items-center justify-between py-3">
                 <div>
                   <p className="text-sm font-semibold text-gray-400 line-through">{d.name}</p>
-                  <p className="text-xs text-gray-400">{d.settledAt ? formatDate(d.settledAt, language) : ""}</p>
+                  <p className="text-xs text-gray-400">
+                    {d.settledAt ? formatDate(d.settledAt, language) : ""}
+                    {/* Overpayment stays visible (FF-177): more was received
+                        than was owed, and the full amount is in the books. */}
+                    {dueAmountPaid(d) > d.originalAmount &&
+                      ` · ${t("dues.paidOfLabel", { paid: formatMoney(dueAmountPaid(d), currency), total: formatMoney(d.originalAmount, currency) })}`}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-gray-400">{formatMoney(d.originalAmount, currency)}</span>

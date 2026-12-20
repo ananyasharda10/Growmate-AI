@@ -53,6 +53,24 @@ export function dueAmountRemaining(due: Due): number {
   return Math.max(0, due.originalAmount - dueAmountPaid(due));
 }
 
+// The part of one payment that exceeds what was owed when it was recorded —
+// e.g. paying Rs1,000 against Rs700 outstanding carries Rs300 of excess
+// (FF-177). The full amount received is recorded so cash stays truthful;
+// this derives the excess portion for display ("includes Rs300 extra")
+// without any extra stored field. Payments are walked in recorded order, so
+// only the payment that crosses the original amount carries the excess.
+export function duePaymentExcess(due: Due, paymentId: string): number {
+  let cumulative = 0;
+  for (const p of due.payments) {
+    const before = cumulative;
+    cumulative += p.amount;
+    if (p.id === paymentId) {
+      return Math.max(0, cumulative - Math.max(due.originalAmount, before));
+    }
+  }
+  return 0;
+}
+
 export function isDueOverdue(due: Due, today: string = todayISO()): boolean {
   if (due.status === "settled") return false;
   if (!due.dueDate) return false;

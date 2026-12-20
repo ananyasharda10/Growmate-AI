@@ -282,7 +282,7 @@ const en = {
     editDuePaymentTitle: "Edit payment",
     deleteDuePaymentTitle: "Delete payment?",
     deleteDuePaymentMsg: "This will remove this payment and update the amount still owed.",
-    duePaymentTooHigh: "This payment cannot be more than {{amount}}.",
+    duePaymentExtraNote: "includes {{amount}} extra beyond the amount owed",
   },
 
   dues: {

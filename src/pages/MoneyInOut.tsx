@@ -8,7 +8,7 @@ import { Modal, ConfirmDialog } from "../components/ui/Modal";
 import { Input, Label, NumberInput, Select, Textarea } from "../components/ui/Field";
 import { formatMoney } from "../lib/currency";
 import { formatDate } from "../lib/dateFormat";
-import { cashOnHand, cashPaidForExpenses, cashReceivedFromSales, duePaymentsTotal } from "../lib/calculations";
+import { cashOnHand, cashPaidForExpenses, cashReceivedFromSales, duePaymentExcess, duePaymentsTotal } from "../lib/calculations";
 import { PAYMENT_METHODS, EXPENSE_CATEGORY_VALUES, type Currency, type Due, type DuePayment, type Expense, type ExpenseCategory, type PaymentMethod, type Sale } from "../types";
 import { addDays, localDateOf, nowISO, todayISO } from "../lib/id";
 import { downloadCsvFile } from "../lib/exportCsv";
@@ -505,7 +505,14 @@ export function MoneyInOut() {
                     <p className="text-sm font-semibold text-gray-800">
                       {t(tx.due.type === "customer" ? "money.duePaymentFromLabel" : "money.duePaymentToLabel", { name: tx.due.name })}
                     </p>
-                    <p className="text-xs text-gray-400">{formatDate(tx.payment.date, language) || t("common.dash")}</p>
+                    <p className="text-xs text-gray-400">
+                      {formatDate(tx.payment.date, language) || t("common.dash")}
+                      {/* Overpayment excess stays visible on the row itself
+                          (FF-177): the full amount received is recorded, and
+                          the part beyond what was owed is named here. */}
+                      {duePaymentExcess(tx.due, tx.payment.id) > 0 &&
+                        ` · ${t("money.duePaymentExtraNote", { amount: formatMoney(duePaymentExcess(tx.due, tx.payment.id), currency) })}`}
+                    </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className={`font-semibold ${tx.due.type === "customer" ? "text-brand-600" : "text-red-500"}`}>
@@ -650,9 +657,7 @@ export function MoneyInOut() {
       <Modal open={!!editingDuePayment} onClose={() => setEditingDuePayment(null)} title={t("money.editDuePaymentTitle")}>
         {editingDuePayment && (
           <EditDuePaymentForm
-            due={editingDuePayment.due}
             payment={editingDuePayment.payment}
-            currency={currency}
             onCancel={() => setEditingDuePayment(null)}
             onSave={(amount, date) => {
               updateDue(editingDuePayment.due.id, {
@@ -871,15 +876,11 @@ function EditExpenseForm({
 }
 
 function EditDuePaymentForm({
-  due,
   payment,
-  currency,
   onSave,
   onCancel,
 }: {
-  due: Due;
   payment: DuePayment;
-  currency: Currency;
   onSave: (amount: number, date: string) => void;
   onCancel: () => void;
 }) {
@@ -890,10 +891,12 @@ function EditDuePaymentForm({
   // would re-parse a date-only string as UTC midnight and shift it a day.
   const [date, setDate] = useState(payment.date.slice(0, 10));
   const [error, setError] = useState("");
-  // The most this payment can be without the due's total paid exceeding what was
-  // originally owed: what is still owed once the due's other payments count.
-  const maxAmount =
-    due.originalAmount - due.payments.filter((p) => p.id !== payment.id).reduce((s, p) => s + p.amount, 0);
+  // No upper cap at the amount owed: a payment can legitimately exceed what
+  // was outstanding (the customer paid extra), and the full amount received
+  // is what the books must show (FF-177). The old cap here also blocked
+  // saving ANY edit — even just the date — to an overpayment recorded from
+  // the Dues page, unless the amount was first cut down to what was owed,
+  // silently deleting the excess from cash.
 
   return (
     <div className="space-y-4">
@@ -915,10 +918,6 @@ function EditDuePaymentForm({
           onClick={() => {
             if (amount <= 0) {
               setError(t("money.invalidAmount"));
-              return;
-            }
-            if (amount > maxAmount) {
-              setError(t("money.duePaymentTooHigh", { amount: formatMoney(maxAmount, currency) }));
               return;
             }
             // A cleared date keeps the original payment date rather than saving
