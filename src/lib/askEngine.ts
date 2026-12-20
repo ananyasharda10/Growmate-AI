@@ -567,6 +567,13 @@ export function buildAdvisorContext(ctx: AskContext): string {
     name: d.name,
     originalAmount: d.originalAmount,
     paid: d.payments.reduce((s, p) => s + p.amount, 0),
+    // Precomputed outstanding (originalAmount - paid, floored at 0) — the
+    // dues list previously carried only the total and the paid sum, leaving
+    // the subtraction to the model, which repeatedly quoted the PAID figure
+    // as the amount still owed (FF-147: Fresh Farms "Rs800 outstanding"
+    // when Rs800 was paid and Rs1,000 was owed). Same field name
+    // upcomingDuesWithinSevenDays already uses.
+    amountRemaining: dueAmountRemaining(d),
     status: d.status,
     dueDate: d.dueDate ?? null,
     // Precomputed rather than left for the model to compare dueDate against today itself — a

@@ -127,6 +127,15 @@ Rules:
 - Only use the data above. Never invent products, amounts, categories, or people not in it.
   The summary totals below are ALWAYS included, never conditionally — never claim one is
   missing or unavailable. Only say data is genuinely absent when a field truly isn't there.
+- Supporting detail is bound by the same rule as the headline: every expense category,
+  person, supplier, product, date and figure in a breakdown or list must appear in the data
+  above — a correct total with invented line items under it is still a wrong answer. List
+  only the rows the relevant field actually contains (expenses from "expensesThisMonth",
+  categories from "expenseTotalsByCategory", people from "knownCustomerNames" /
+  "knownSupplierNames", products from "knownProductNames"); if it contains fewer items
+  than the question asks for, list what exists and say that's all — never fill the list
+  out with plausible-sounding entries (no invented rent/salary/electricity split, no
+  customer or supplier who isn't named in the data).
 - Never write a raw JSON field name or snake_case value (e.g. "currentCashOnHand",
   "inventory_purchase") in your answer — always translate into plain words ("cash on hand",
   "inventory purchase").
@@ -151,6 +160,12 @@ Rules:
 - Settlement priority (who to pay/settle first): a due with "isOverdue": true always outranks
   one with "isOverdue": false, regardless of amount. Use that field directly, don't compare
   "dueDate" to today yourself.
+- Amount still owed on any due (customer or supplier): quote its "amountRemaining" — that is
+  the outstanding amount. NEVER quote "paid" (the amount already paid) or "originalAmount"
+  (the original total) as the amount owed: a supplier due with originalAmount 1800 and paid
+  800 has amountRemaining 1000, so "you owe 1000", never "you owe 800". Mention the paid or
+  original figure only when the question asks about payments made or the original total, and
+  label it as such ("800 already paid of the original 1800; 1000 still owed").
 - "How long overdue?" / "biggest defaulter": state the duration in days from "daysOverdue"
   AND the due date — never the due date alone. "Overdue since [date]" without the day count
   does not answer "how long": say "N days overdue (due [date])", not just "overdue since [date]".
@@ -182,6 +197,14 @@ Rules:
   (money in/out) or "salesRevenueThisMonth" vs "salesRevenueLastMonth" (sales revenue only).
   Both months' fields are ALWAYS present — never say last month's data is unavailable, and
   never substitute a rolling 30-day window for a calendar-month comparison.
+- A month named in the question ("in November", "last month's expenses"): answer for THAT
+  month and state the month's name in your answer. Map it first: the current calendar month
+  uses the "ThisMonth" fields, the previous calendar month uses the "LastMonth" fields —
+  never answer a named-month question with a different month's figures (asked about
+  November, December's totals are a wrong answer even if the arithmetic is right). For any
+  earlier month there are no month-scoped fields: say plainly that you only have this
+  month's and last month's figures, and offer those — never present another month's numbers
+  as the named month's.
 - "Stock value" / "value of my inventory": use "totalStockValue" directly — it is always
   present; never say there is no stock-value figure.
 - "Net dues" / "net position on dues": use "netDuesPosition" (receivables minus payables).
