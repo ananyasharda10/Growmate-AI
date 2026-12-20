@@ -23,6 +23,7 @@ export function Dues() {
   const addDuePayment = useStore((s) => s.addDuePayment);
   const settleDue = useStore((s) => s.settleDue);
   const undoSettleDue = useStore((s) => s.undoSettleDue);
+  const undoableDuePayments = useStore((s) => s.undoableDuePayments);
 
   const [tab, setTab] = useState<DueType>("customer");
   const [addOpen, setAddOpen] = useState(false);
@@ -187,7 +188,12 @@ export function Dues() {
                     <Button variant="outline" onClick={() => setSettleTarget(d)}>
                       {t("dues.settleBtn")}
                     </Button>
-                    {paid > 0 && (
+                    {/* Undo only for a payment recorded in this session: the
+                        old `paid > 0` gate showed it for every seeded payment
+                        too, and clicking it then deleted that seed payment
+                        (FF-168/FF-161). The store additionally refuses any Undo
+                        whose recorded payment id is not the due's last payment. */}
+                    {undoableDuePayments[d.id] && d.payments.some((p) => p.id === undoableDuePayments[d.id]) && (
                       <RowIcon onClick={() => undoSettleDue(d.id)} title={t("dues.undoBtn")}>
                         <RotateCcw size={14} />
                       </RowIcon>
@@ -220,9 +226,14 @@ export function Dues() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-gray-400">{formatMoney(d.originalAmount, currency)}</span>
-                  <Button variant="outline" icon={<RotateCcw size={14} />} onClick={() => undoSettleDue(d.id)}>
-                    {t("dues.undoBtn")}
-                  </Button>
+                  {/* Same session-only gate as the pending rows: a due settled
+                      by its seeded payments (e.g. Nitin) has no Undo button,
+                      so Undo can never reopen it by deleting the seed payment. */}
+                  {undoableDuePayments[d.id] && d.payments.some((p) => p.id === undoableDuePayments[d.id]) && (
+                    <Button variant="outline" icon={<RotateCcw size={14} />} onClick={() => undoSettleDue(d.id)}>
+                      {t("dues.undoBtn")}
+                    </Button>
+                  )}
                 </div>
               </li>
             ))}

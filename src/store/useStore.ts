@@ -120,6 +120,12 @@ interface StoreState {
   addDuePayment: (dueId: string, amount: number, date?: string) => void;
   settleDue: (dueId: string) => void;
   undoSettleDue: (dueId: string) => void;
+  // Session-scoped Undo targets for due payments: dueId -> id of the most recent
+  // payment recorded for that due in THIS session. Deliberately NOT in the
+  // persist partialize below, so a full page reload (or any re-seed / re-hydrate)
+  // clears it: after a reload there is no in-session payment left to undo, and
+  // Undo must never fall back to removing whatever payment happens to be last.
+  undoableDuePayments: Record<string, string>;
 
   loadDemoData: (preserveSettings?: boolean) => void;
   resetDemoData: () => void;
@@ -232,6 +238,7 @@ export const useStore = create<StoreState>()(
     sales: [],
     expenses: [],
     dues: [],
+    undoableDuePayments: {},
     isDemo: false,
     hydrated: false,
     syncError: null,
@@ -343,6 +350,9 @@ export const useStore = create<StoreState>()(
         sales: salesRes.error ? get().sales : (salesRes.data ?? []).map(saleFromRow),
         expenses: expensesRes.error ? get().expenses : (expensesRes.data ?? []).map(expenseFromRow),
         dues: duesRes.error ? get().dues : (duesRes.data ?? []).map(dueFromRow),
+        // Fresh data from the server replaces whatever was on screen: any
+        // in-session Undo target is stale against it.
+        undoableDuePayments: {},
         hydrated: true,
       });
     },
@@ -789,7 +799,19 @@ export const useStore = create<StoreState>()(
 
     updateDue: (dueId, partial) => {
       const prev = { dues: get().dues };
-      set((s) => ({ dues: s.dues.map((d) => (d.id === dueId ? recomputeDueStatus({ ...d, ...partial }) : d)) }));
+      set((s) => {
+        const dues = s.dues.map((d) => (d.id === dueId ? recomputeDueStatus({ ...d, ...partial }) : d));
+        // If the update dropped the payment Undo was pointing at (e.g. the
+        // Money page deleted it), the Undo target is stale: expire it so a
+        // later Undo click cannot remove a different payment instead.
+        const undoableDuePayments = { ...s.undoableDuePayments };
+        const target = undoableDuePayments[dueId];
+        const updated = dues.find((d) => d.id === dueId);
+        if (target && updated && !updated.payments.some((p) => p.id === target)) {
+          delete undoableDuePayments[dueId];
+        }
+        return { dues, undoableDuePayments };
+      });
       if (get().isDemo) return;
       const updated = get().dues.find((d) => d.id === dueId);
       if (!updated) return;
@@ -798,19 +820,29 @@ export const useStore = create<StoreState>()(
 
     deleteDue: (dueId) => {
       const prev = { dues: get().dues };
-      set((s) => ({ dues: s.dues.filter((d) => d.id !== dueId) }));
+      set((s) => {
+        const undoableDuePayments = { ...s.undoableDuePayments };
+        delete undoableDuePayments[dueId];
+        return { dues: s.dues.filter((d) => d.id !== dueId), undoableDuePayments };
+      });
       if (get().isDemo) return;
       fireSync([supabase.from("dues").delete().eq("id", dueId).eq("user_id", userId())], prev);
     },
 
     addDuePayment: (dueId, amount, date) => {
+      if (!get().dues.some((d) => d.id === dueId)) return;
       const prev = { dues: get().dues };
+      // Capture the payment id up front so this exact payment — and only this
+      // one — becomes the Undo target for the due (settleDue funnels through
+      // here too, so a settle payment is undoable the same way).
+      const paymentId = id();
       set((s) => ({
         dues: s.dues.map((d) =>
           d.id === dueId
-            ? recomputeDueStatus({ ...d, payments: [...d.payments, { id: id(), amount, date: date ?? todayISO() }] })
+            ? recomputeDueStatus({ ...d, payments: [...d.payments, { id: paymentId, amount, date: date ?? todayISO() }] })
             : d
         ),
+        undoableDuePayments: { ...s.undoableDuePayments, [dueId]: paymentId },
       }));
       if (get().isDemo) return;
       const updated = get().dues.find((d) => d.id === dueId);
@@ -828,14 +860,39 @@ export const useStore = create<StoreState>()(
     },
 
     undoSettleDue: (dueId) => {
-      const prev = { dues: get().dues };
-      set((s) => ({
-        dues: s.dues.map((d) => {
-          if (d.id !== dueId) return d;
-          const payments = d.payments.slice(0, -1);
-          return recomputeDueStatus({ ...d, payments });
-        }),
-      }));
+      const due = get().dues.find((d) => d.id === dueId);
+      const targetId = get().undoableDuePayments[dueId];
+      // Undo may only ever remove the payment it was created for: the most
+      // recent payment recorded for this due in this session. No target means
+      // nothing in-session to undo (e.g. a seeded payment, or anything left
+      // after a reload) — do nothing instead of removing the last payment,
+      // which is how a stale Undo deleted seeded payments (FF-168/FF-161).
+      if (!due || !targetId) return;
+      const last = due.payments.at(-1);
+      if (!last || last.id !== targetId) {
+        // The recorded payment is gone or is no longer the most recent one
+        // (wiped by a reload, deleted from the Money page, or replaced by a
+        // re-seed): expire the stale target and do nothing.
+        set((s) => {
+          const undoableDuePayments = { ...s.undoableDuePayments };
+          delete undoableDuePayments[dueId];
+          return { undoableDuePayments };
+        });
+        return;
+      }
+      const prev = { dues: get().dues, undoableDuePayments: get().undoableDuePayments };
+      set((s) => {
+        const undoableDuePayments = { ...s.undoableDuePayments };
+        delete undoableDuePayments[dueId];
+        return {
+          dues: s.dues.map((d) =>
+            d.id === dueId
+              ? recomputeDueStatus({ ...d, payments: d.payments.filter((p) => p.id !== targetId) })
+              : d
+          ),
+          undoableDuePayments,
+        };
+      });
       if (get().isDemo) return;
       const updated = get().dues.find((d) => d.id === dueId);
       if (!updated) return;
@@ -863,6 +920,8 @@ export const useStore = create<StoreState>()(
         sales: demo.sales,
         expenses: demo.expenses,
         dues: demo.dues,
+        // Re-seeding replaces every payment: no in-session Undo target survives.
+        undoableDuePayments: {},
         settings,
         isDemo: true,
         hydrated: true,
@@ -882,6 +941,7 @@ export const useStore = create<StoreState>()(
         sales: [],
         expenses: [],
         dues: [],
+        undoableDuePayments: {},
         isDemo: false,
         hydrated: false,
         syncError: null,
