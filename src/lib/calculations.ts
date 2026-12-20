@@ -303,13 +303,20 @@ export function bestMargins(products: Product[], limit = 5) {
 }
 
 export function moveSpeed(products: Product[], sales: Sale[], windowDays = 30) {
+  // Same calendar-day window as avgDailySalesQty and the advisor context's
+  // last30DaysByProduct ([today-(windowDays-1), today]), so the Analytics /
+  // Dashboard / Advisor "Moves fast / slow" figures always agree with the
+  // quantities the advisor is given. The old instant cutoff (now minus
+  // windowDays, to the second) included a 31st day in the early morning —
+  // seed sales are stamped 09:00Z, so before 01:00 Pacific the card read
+  // Roti 98 sold while the advisor context said 93 — and the boundary
+  // day's sales fell out of the window as the day progressed.
+  const startDay = addDays(todayISO(), -(windowDays - 1));
   return products
     .filter((p) => !p.archived)
     .map((p) => {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - windowDays);
       const sold = sales
-        .filter((s) => s.productId === p.id && new Date(s.date) >= cutoff)
+        .filter((s) => s.productId === p.id && localDateOf(s.date) >= startDay)
         .reduce((sum, s) => sum + s.quantity, 0);
       const speed: "Fast" | "Slow" = sold >= p.reorderLevel ? "Fast" : "Slow";
       return { product: p, sold, speed };
